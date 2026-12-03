@@ -1,27 +1,13 @@
-# The GECOS is the display name on anything still mailed as bare root, so it
-# carries the FQDN the From: header does. See group_vars/all/mail.yml.
-- name: Update root user GECOS field for email readability
-  ansible.builtin.user:
-    name: root
-    comment: "{{ mail_host }}"
-  tags: mail
-
-# regexp so the address is replaced in place. Without it lineinfile only ever
-# appends, and the old @douglas.mcgill.ca line stays in the file forever --
-# sudo honours the last mailfrom it reads, but the stale line is confusing and
-# one reordering away from being the live one.
-- name: configure sudo email address
-  lineinfile:
-    path: /etc/sudoers.d/99-sudoers-config
-    create: yes
-    regexp: '^Defaults\s+mailfrom='
-    line: 'Defaults mailfrom="{{ mail_host }} <sudo@{{ mail_host }}>"'
-    validate: 'visudo -cf %s'
-  tags: mail
-
+# The mail role writes the mailfrom line of this file and normally makes the
+# file first. create and mode are here so that this task does not depend on it;
+# sudo does not read a file in sudoers.d that has a different mode.
 - name: add cicadministrators to sudoers
   lineinfile:
     path: /etc/sudoers.d/99-sudoers-config
+    create: true
+    owner: root
+    group: root
+    mode: '0440'
     line: "%cicadministrators ALL=(ALL) NOPASSWD:ALL"
     validate: 'visudo -cf %s'
 

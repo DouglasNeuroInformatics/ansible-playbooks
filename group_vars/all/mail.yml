@@ -44,12 +44,12 @@
 # form does need quoting, because an atom cannot contain "@", and unquoted it
 # parses as a second address rather than a name.
 #
-# This governs the From: HEADER only. The envelope sender stays
-# root@<host>.douglas.rtss.qc.ca: files/msmtprc builds it from %U@%H and sets
-# allow_from_override off, which is what we want for bounces and SPF.
+# This governs the From: HEADER only. The envelope sender is
+# <user>@<host>.douglas.rtss.qc.ca: postfix makes it from the user that sent
+# the mail and from myorigin, which is what we want for bounces and SPF.
 #
 # Recipients are unchanged -- everything still goes to root and is expanded by
-# files/aliases.
+# roles/mail/files/aliases.
 mail_domain: douglas.rtss.qc.ca
 
 # nodename is uname -n. Split on the first dot so a host that already carries

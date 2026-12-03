@@ -1,0 +1,18 @@
+---
+# Time servers for systemd-timesyncd (roles/common/tasks/file-config.yml, tag
+# ntp), in the order of use. timesyncd tries them in turn until one answers,
+# and then stays with that server while it answers.
+#
+# The time servers of the site are first. They answer on all the lab subnets.
+# The Internet servers do not: on one subnet they give no answer, and a host
+# there had no time source and a clock that was 5 minutes slow. The names of
+# the site servers are in the vault (group_vars/all/vault_time.yml).
+#
+# The Internet servers stay in the list for a failure of the site servers.
+# Do not add a server that smears leap seconds (time.google.com) to a list
+# with servers that do not.
+ntp_servers: "{{ vault_ntp_site_servers + ntp_public_servers }}"
+
+ntp_public_servers:
+  - ca.pool.ntp.org
+  - time.nrc.ca

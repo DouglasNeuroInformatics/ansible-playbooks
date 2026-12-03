@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+#
+# postfix regexp table for header_checks. It gives the mail of cron and of
+# anacron a From: address of their own, cron@<host> and anacron@<host>, in
+# place of root. smtp_header_checks then adds the display name; see
+# group_vars/all/mail.yml.
+#
+# These two programs have no setting for it that works:
+#   - cron on Ubuntu 22.04 and 24.04 reads MAILFROM, but it accepts only an
+#     address with no display name. It rejects "<host> <cron@<host>>", writes
+#     "UNSAFE MAIL" to the log and sends as root. cron on Ubuntu 18.04 and
+#     20.04 does not read MAILFROM.
+#   - anacron always sends as "Anacron <root>".
+#
+# Each rule matches the full default header and no other, so mail from other
+# programs does not change. Only a send-only host has this file: the relay
+# host would also change the headers of the mail that it relays for others.
+/^From:[[:space:]]+root[[:space:]]+\(Cron Daemon\)[[:space:]]*$/    REPLACE From: cron@{{ mail_host }}
+/^From:[[:space:]]+Anacron <root>[[:space:]]*$/                   REPLACE From: anacron@{{ mail_host }}

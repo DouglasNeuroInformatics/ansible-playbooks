@@ -1,0 +1,28 @@
+{%- set d = mail_domain | regex_escape -%}
+# {{ ansible_managed }}
+#
+# postfix regexp table for smtp_header_checks. It gives each message that
+# leaves this host the display name "<short host name> <account>":
+#
+#     From: "ciccs01 smartd" <smartd@ciccs01.{{ mail_domain }}>
+#
+# so that a mail list shows the host and the service with no domain, and the
+# mail of one host is together when the list is sorted by sender. The address
+# itself does not change; the RTSS relay needs its full form.
+#
+# The name must not contain "@". Gmail does not show a display name that looks
+# like an address: it shows the real address in its place, shortened to
+# "smar...@...las.rtss.qc.ca". "<account>@<short host name>" was tried first.
+#
+# postfix applies this table when it sends a message, after all other
+# changes, so it also covers a From: header that postfix made itself for a
+# program that gave none. One rule does this for each account and each
+# service; no program needs a setting for its display name.
+#
+# The rule takes the last address of this domain in the header, and replaces
+# the full header. A From: address of another domain does not match and does
+# not change. The relay host has the same table: it gives the same form to the
+# mail that it relays for the lab hosts.
+#
+# The quotes keep the header valid for an account name that has a dot in it.
+/^From:.*[<[:space:]]([^<>@"[:space:]]+)@([a-z0-9-]+)\.{{ d }}>?.*$/    REPLACE From: "${2} ${1}" <${1}@${2}.{{ mail_domain }}>

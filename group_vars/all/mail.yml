@@ -1,4 +1,22 @@
 ---
+# On a host with the mail role (postfix), each message has the display name
+# "<short host name> <account>", so that a mail list shows the host and the
+# service with no domain:
+#
+#     From: "cicws01 logwatch" <logwatch@cicws01.douglas.rtss.qc.ca>
+#
+# The name has no "@": Gmail does not show a display name that looks like an
+# address, and shows the real address in its place.
+#
+# postfix sets this name when it sends the message, for each account and each
+# service (roles/mail/templates/smtp_header_checks.j2). A program needs only
+# the correct address. The relay host does the same for the mail that it
+# relays for the lab hosts.
+#
+# The remainder of this comment is about the header that each service writes
+# itself. postfix reads the address from it. Its display name is what arrives
+# only from a host that does not have the mail role.
+#
 # Every service on a host that mails root does so under its own address, with
 # the host's FQDN as the display name:
 #
@@ -45,3 +63,31 @@ mail_domain: douglas.rtss.qc.ca
 # something worth making conditional on DNS being healthy at play time. The
 # domain is a constant here, so treat it as one.
 mail_host: "{{ ansible_facts['nodename'].split('.')[0] }}.{{ mail_domain }}"
+
+# Where the mail goes.
+#
+# The RTSS relay answers only the subnets that its configuration lists. A host on one of the other subnets gets
+# a TCP connection, no greeting, and a close after approximately 45 s. On
+# 2026-12-02 the relay answered 51 of 67 hosts. It did not answer the compute
+# nodes, cicus03, dnpus01 and dnpws03-06.
+#
+# cicvmhost01 is a relay only for those hosts: it is on a subnet that the RTSS
+# relay answers, and it accepts mail from our subnets.
+#
+# Each host tries the RTSS relay first and uses cicvmhost01 as its fallback
+# (postfix smtp_fallback_relay). There is no list of blocked hosts to maintain:
+# when the network team adds a subnet to the relay, the hosts on it send
+# directly with no change here. The cost is on a blocked host: each message
+# waits for the greeting that does not come, and then goes through cicvmhost01.
+# Postfix does this in the background from its queue, so the program that sent
+# the message does not wait.
+#
+# This repository is public, so the name of the RTSS relay is in the vault
+# (group_vars/all/vault_mail.yml), with the list of the lab subnets.
+mail_relayhost: "{{ vault_mail_relayhost }}"
+
+# The inventory name of the host that is the fallback relay. The mail role
+# gives this host the relay configuration and all other hosts the send-only
+# configuration.
+mail_hub_host: cicvmhost01
+mail_fallback_relay: "{{ mail_hub_host }}.{{ mail_domain }}"

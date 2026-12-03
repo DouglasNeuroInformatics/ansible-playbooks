@@ -1,0 +1,75 @@
+---
+# logcheck reads the system log each hour and mails the lines that no rule
+# ignores. The package rules do not know most of what these hosts log, so the
+# reports were long and came each hour. The rules in templates/local-dnp.j2
+# remove the lines that report normal operation.
+#
+# The mail role must run first: logcheck depends on an MTA, and apt installs
+# exim4 if the host has none.
+- name: Install logcheck
+  ansible.builtin.apt:
+    name:
+      - logcheck
+      - logcheck-database
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# In check mode on a host that does not have logcheck, the install task
+# changes nothing and the files of the package are not there. The tasks below
+# use this result, so that a --check run on a new host does not stop here.
+- name: Look for the logcheck configuration
+  ansible.builtin.stat:
+    path: /etc/logcheck/logcheck.conf
+  register: logcheck_conf
+
+# The MTA makes the From: header from this account. See group_vars/all/mail.yml.
+- name: Give the logcheck account the host name as its display name
+  ansible.builtin.user:
+    name: logcheck
+    comment: "{{ mail_host }}"
+  when: logcheck_conf.stat.exists
+
+- name: Send the reports to root
+  ansible.builtin.lineinfile:
+    path: /etc/logcheck/logcheck.conf
+    regexp: '^#?\s*SENDMAILTO='
+    line: 'SENDMAILTO="root"'
+  when: logcheck_conf.stat.exists
+
+# The rules of this role are in ignore.d.server, which logcheck reads at this
+# level and at "workstation", but not at "paranoid".
+- name: Use the server report level
+  ansible.builtin.lineinfile:
+    path: /etc/logcheck/logcheck.conf
+    regexp: '^#?\s*REPORTLEVEL='
+    line: 'REPORTLEVEL="server"'
+  when: logcheck_conf.stat.exists
+
+- name: Look for the journal source of logcheck
+  ansible.builtin.stat:
+    path: /etc/logcheck/logcheck.logfiles.d/journal.logfiles
+  register: logcheck_journal_source
+
+# logcheck 1.4 (Ubuntu 24.04) reads the journal and also /var/log/syslog and
+# /var/log/auth.log. These hosts run rsyslog, so each line is in the two
+# sources, in two forms that logcheck cannot recognize as the same line, and
+# each line was in the report two times. The files stay as the source because
+# the older releases have only the files.
+- name: Do not read the journal in addition to the syslog files
+  ansible.builtin.replace:
+    path: /etc/logcheck/logcheck.logfiles.d/journal.logfiles
+    regexp: '^journal\s*$'
+    replace: '#journal'
+  when: logcheck_journal_source.stat.exists
+
+# run-parts reads the directory, so the file name must not contain a dot.
+# logcheck applies the file with all others in the directory.
+- name: Install the local ignore rules
+  ansible.builtin.template:
+    src: local-dnp.j2
+    dest: /etc/logcheck/ignore.d.server/local-dnp
+    owner: root
+    group: logcheck
+    mode: '0640'
+  when: logcheck_conf.stat.exists

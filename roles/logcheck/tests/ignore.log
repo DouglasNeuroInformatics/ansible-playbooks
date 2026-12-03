@@ -1,0 +1,77 @@
+Dec  2 17:02:04 relay1 postfix/smtpd[16307]: disconnect from server1.douglas.rtss.qc.ca[192.0.2.6] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  2 17:02:04 relay1 postfix/smtpd[16310]: disconnect from unknown[192.0.2.230] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+2026-12-02T16:05:01.996447-05:00 server1 CRON[2822236]: pam_unix(cron:session): session opened for user root(uid=0) by root(uid=0)
+2026-12-02T16:05:02.009060-05:00 server1 CRON[2822237]: pam_unix(cron:session): session opened for user labuser(uid=1135) by labuser(uid=0)
+Dec  2 10:12:01 server1 systemd: pam_unix(systemd-user:session): session opened for user localadmin(uid=1000) by (uid=0)
+2026-12-02T10:12:01.100000-05:00 server1 (systemd): pam_unix(systemd-user:session): session opened for user localadmin(uid=1000) by localadmin(uid=0)
+2026-12-02T10:14:01.100000-05:00 server1 (sd-pam): pam_unix(systemd-user:session): session closed for user localadmin
+Dec  2 10:12:01 server1 systemd-logind[1203]: New session 4411 of user localadmin.
+Dec  2 10:14:01 server1 systemd-logind[1203]: Removed session 4411.
+Dec  2 10:14:01 server1 systemd-logind[1203]: Session 4411 logged out. Waiting for processes to exit.
+Dec  2 10:14:01 server1 sshd[372660]: Disconnected from user localadmin 192.0.2.39 port 62497
+Dec  2 17:09:37 server1 sshd[372662]: Received disconnect from 192.0.2.39 port 62497:11: FreeFileSync says "bye"!
+Dec  2 17:09:37 server1 sshd[372662]: Received disconnect from 192.0.2.39 port 62497:11: disconnected by user
+2026-12-02T17:09:37.100000-05:00 server1 sshd[372662]: Received disconnect from 192.0.2.39 port 62497:11:
+Dec  2 17:13:29 server1 systemd[1]: fwupd.service: Succeeded.
+Dec  2 17:32:23 server1 systemd[1109318]: home-backup.mount: Succeeded.
+Dec  2 06:11:02 server1 systemd[1]: apt-daily.service: Deactivated successfully.
+Dec  2 06:11:02 server1 systemd[1]: fwupd.service: Consumed 1min 2.345s CPU time.
+Dec  2 06:11:02 server1 systemd[1]: Finished Message of the Day.
+Dec  2 06:11:02 server1 systemd[2211]: Listening on GnuPG cryptographic agent and passphrase cache.
+Dec  2 06:11:02 server1 systemd[2211]: Startup finished in 81ms.
+Dec  2 06:11:02 server1 systemd[2211]: Queued start job for default target Main User Target.
+Dec  2 06:11:02 relay1 systemd[2211]: Received SIGRTMIN+24 from PID 2290 (kill).
+2026-12-02T06:11:02.100000-05:00 server1 systemd[1]: Activating special unit exit.target...
+2026-12-02T06:11:02.100000-05:00 server1 systemd[1]: Reloading requested from client PID 4411 ('systemctl') (unit apt-daily-upgrade.service)...
+2026-12-02T06:11:02.100000-05:00 server1 systemd[1]: Reloading finished in 412 ms.
+Dec  2 06:11:02 server1 systemd[1]: Condition check resulted in MD array scrubbing - continuation being skipped.
+2026-12-02T06:11:02.100000-05:00 server1 systemd[1]: mdcheck_continue.service - MD array scrubbing - continuation was skipped because of an unmet condition check (ConditionPathExistsGlob=/var/lib/mdcheck/MD_UUID_*).
+2026-12-02T16:02:09.400026-05:00 server1 systemd[1]: user@50165.service: Skipped due to 'exec-condition'.
+2026-12-02T16:02:09.400675-05:00 server1 systemd[1]: Condition check resulted in user@50165.service - User Manager for UID 50165 being skipped.
+2026-12-02T06:11:02.100000-05:00 server1 dbus-daemon[1811]: [system] Activating via systemd: service name='org.freedesktop.PackageKit' unit='packagekit.service' requested by ':1.9911' (uid=0 pid=4411 comm="/usr/bin/gdbus call --system" label="unconfined")
+2026-12-02T06:11:02.100000-05:00 server1 dbus-daemon[1811]: [system] Successfully activated service 'org.freedesktop.PackageKit'
+Dec  2 17:15:04 relay1 zfs-auto-snap: @zfs-auto-snap_frequent-2026-12-02-2215, 1 created, 1 destroyed, 0 warnings.
+2026-12-02T14:25:57.952053-05:00 server1 rpc.mountd[2748058]: v4.2 client attached: 0x27331ac6b100413 from "192.0.2.90:1004"
+2026-12-02T14:25:57.964657-05:00 server1 rpc.mountd[2748058]: v4.2 client detached: (null) from (null)
+2026-12-02T14:25:58.964657-05:00 server1 rpc.mountd[2748058]: message repeated 2 times: [ v4.2 client detached: (null) from (null)]
+2026-12-02T14:25:58.964657-05:00 server1 nfsrahead[4411]: setting /data/dicom readahead to 128
+2026-12-02T10:00:01.100000-05:00 server1 dockerd[1900]: time="2026-12-02T10:00:01.100000000-05:00" level=info msg="ignoring event" container=0123456789abcdef module=libcontainerd namespace=moby topic=/tasks/delete type="*events.TaskDelete"
+2026-12-02T10:00:01.100000-05:00 server1 containerd[1800]: time="2026-12-02T10:00:01.100000000-05:00" level=info msg="shim disconnected" id=0123456789abcdef namespace=moby
+2026-12-02T10:00:01.100000-05:00 server1 containerd[1800]: time="2026-12-02T10:00:01.100000000-05:00" level=warning msg="cleaning up after shim disconnected" id=0123456789abcdef namespace=moby
+2026-12-02T10:00:01.100000-05:00 server1 dockerd[1900]: time="2026-12-02T10:00:01.100000000-05:00" level=warning msg="Security options with `:` as a separator are deprecated and will be completely unsupported in 17.04, use `=` instead."
+2026-12-02T10:00:01.100000-05:00 server1 kernel: br-0123456789ab: port 3(veth12ab34c) entered disabled state
+2026-12-02T10:00:01.100000-05:00 server1 kernel: veth12ab34c (unregistering): left promiscuous mode
+2026-12-02T10:00:01.100000-05:00 server1 kernel: veth12ab34c: entered allmulticast mode
+2026-12-02T10:00:01.100000-05:00 server1 systemd-networkd[1500]: veth12ab34c: Gained IPv6LL
+2026-12-02T10:00:01.100000-05:00 server1 systemd-networkd[1500]: br-0123456789ab: Lost carrier
+2026-12-02T10:00:01.100000-05:00 server1 frpc[2100]: 2026/12/02 10:00:01 #033[1;34m[I] [service.go:295] [0123456789abcdef] try to connect to server...#033[0m
+2026-12-02T10:00:01.100000-05:00 server1 caddy[2071]: {"level":"info","ts":1796261092.08,"logger":"tls.cache.maintenance","msg":"certificate expires soon; queuing for renewal","identifiers":["app.example.org"],"remaining":1726641.8}
+2026-12-02T22:50:01.100000-05:00 server1 upptime-monitor: ===  MONITOR STARTED: 2026-12-02 22:50:01 EST  ===
+2026-12-02T22:50:01.100000-05:00 server1 upptime-monitor: Verifying: https://app.example.org
+2026-12-02T22:50:01.100000-05:00 server1 upptime-monitor:   Result: up (200). Updating its heartbeat on status1 ...
+2026-12-02T22:50:01.100000-05:00 server1 upptime-monitor: Making github refresh upptime's status page ...
+2026-12-02T22:50:01.100000-05:00 server1 openwebui-shared-cleanup: 12 files, 3 older than 24h
+2026-12-02T22:50:01.100000-05:00 server1 snapd[1300]: storehelpers.go:923: cannot refresh: snap has no updates available: "core22", "lxd", "snapd"
+2026-12-02T22:50:01.100000-05:00 server1 snapd[1300]: snapmgr.go:627: performing periodic snap downloads cache cleanup
+2026-12-02T22:50:01.100000-05:00 server1 snapd[1300]: cache.go:290: removed 0 entries/    0 from downloads cache
+2026-12-02T22:50:01.100000-05:00 server1 fstrim[4411]: /boot/efi: 1 GiB (1073741824 bytes) trimmed on /dev/disk/by-uuid/0123-ABCD
+2026-12-02T22:50:01.100000-05:00 server1 slurm-node-recovery: Checking ws1
+2026-12-02T22:50:01.100000-05:00 server1 PackageKit: daemon start
+2026-12-02T22:50:01.100000-05:00 server1 fwupdmgr[4411]: Updating lvfs
+2026-12-02T22:50:01.100000-05:00 server1 fwupdmgr[4411]:  • 3 devices are updatable
+2026-12-02T22:50:01.100000-05:00 server1 fwupdmgr[4411]: Successfully downloaded new metadata: 0 local devices supported
+Dec  2 06:11:02 server1 50-motd-news[4411]:  * Canonical Workshop gives developers fast, composable, reproducible, and
+2026-12-02T06:01:29.100000-05:00 server1 unattended-upgrade: Starting unattended upgrades script
+2026-12-02T06:01:29.100000-05:00 server1 unattended-upgrade: Initial whitelist (not strict):
+2026-12-02T06:01:29.100000-05:00 server1 unattended-upgrade: Initial blacklist: linux- .*zfs.*
+2026-12-02T06:01:29.100000-05:00 server1 unattended-upgrade: Package linux-generic is marked to be held back.
+2026-12-02T06:01:29.100000-05:00 server1 unattended-upgrade: No packages found that can be upgraded unattended and no pending auto-removals
+2026-12-02T06:01:29.100000-05:00 server1 apt.systemd.daily[4411]: /usr/bin/unattended-upgrade:567: DeprecationWarning: This process (pid=4411) is multi-threaded, use of fork() may lead to deadlocks in the child.
+2026-12-02T06:01:29.100000-05:00 server1 apt.systemd.daily[4411]:   pid = os.fork()
+2026-12-02T16:06:51.475074-05:00 server1 beszel-agent[3919949]: 2026/12/02 16:06:51 INFO no valid SMART data found device=/dev/sda
+2026-12-02T22:50:01.100000-05:00 server1 upptime-monitor:   Result: down (000000). Updating its heartbeat on status1 ...
+2026-12-02T16:06:51.475074-05:00 server1 beszel-agent[1900]: 2026/12/02 16:06:51 INFO smartctl failed device=/dev/nvme0n1 err="exit status 2"
+Dec  3 08:42:06 relay1 postfix/smtp[7508]: 0123456789A: replace: header From: labuser@ws1.douglas.rtss.qc.ca: From: "ws1 labuser" <labuser@ws1.douglas.rtss.qc.ca>
+2026-12-03T09:02:05.100000-05:00 server1 postfix/smtp[4411]: 0123456789B: replace: header From: "server1.douglas.rtss.qc.ca" <logcheck@server1.douglas.rtss.q: From: "server1 logcheck" <logcheck@server1.douglas.rtss.qc.ca>
+2026-12-03T06:25:05.100000-05:00 server1 postfix/cleanup[4411]: 0123456789B: replace: header From: root (Cron Daemon) from local; from=<root@server1.douglas.rtss.qc.ca>: From: cron@server1.douglas.rtss.qc.ca
+2026-12-03T07:35:05.100000-05:00 server1 postfix/cleanup[4411]: 0123456789B: replace: header From: Anacron <root> from local; from=<root@server1.douglas.rtss.qc.ca>: From: anacron@server1.douglas.rtss.qc.ca

@@ -1,0 +1,213 @@
+---
+- ansible.builtin.import_tasks: msmtp-check.yml
+
+# The package steps below need the apt lock. If another process holds it, they
+# fail after this role wrote its files, and the host is then between two
+# states. This task fails first, with no change. It waits two minutes for a
+# normal apt run to end. On one workstation the lock was held for 51 days by a
+# process of an Ansible run that had stopped; a host in that condition needs a
+# person to look at the process.
+- name: Wait for the apt lock to be free
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import fcntl, sys
+        for name in sys.argv[1:]:
+            try:
+                fcntl.lockf(open(name, "a"), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                sys.exit(name + " is locked by another process")
+      - /var/lib/apt/lists/lock
+      - /var/lib/dpkg/lock-frontend
+      - /var/lib/dpkg/lock
+  register: mail_apt_lock
+  changed_when: false
+  check_mode: false
+  retries: 12
+  delay: 10
+  until: mail_apt_lock.rc == 0
+
+# cicss05 and cicss06 had postfix in the past. It was removed and not purged
+# (dpkg state "rc"), and /etc/postfix was then deleted by hand. dpkg does not
+# put back a configuration file that an administrator deleted, so a new
+# installation in that state has no postfix-files and no postfix-script, and
+# postfix does not start. The purge makes dpkg forget the old files. It also
+# removes the old mail queue, which could hold mail from years ago.
+- name: Read the dpkg state of postfix
+  ansible.builtin.command: dpkg-query -W -f=${db:Status-Abbrev} postfix
+  register: mail_postfix_dpkg_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Purge what a postfix that was removed left on the host
+  ansible.builtin.apt:
+    name: postfix
+    state: absent
+    purge: true
+  when: mail_postfix_dpkg_state.stdout.startswith('rc')
+
+# The configuration is written before the package is installed. The package
+# starts postfix when it is installed, and with the default answers that
+# postfix listens on all interfaces until the next task changes it.
+# "No configuration" tells the package to leave main.cf alone.
+- name: Tell the postfix package not to write a configuration
+  ansible.builtin.debconf:
+    name: postfix
+    question: postfix/main_mailer_type
+    value: No configuration
+    vtype: select
+
+- name: Create the postfix configuration directory
+  ansible.builtin.file:
+    path: /etc/postfix
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Write the postfix configuration
+  ansible.builtin.template:
+    src: "{{ 'main.cf.hub.j2' if mail_is_hub | bool else 'main.cf.client.j2' }}"
+    dest: /etc/postfix/main.cf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+
+- name: Send each local name that has no alias to root
+  ansible.builtin.copy:
+    src: aliases-catchall
+    dest: /etc/postfix/aliases-catchall
+    owner: root
+    group: root
+    mode: '0644'
+  when: not (mail_is_hub | bool)
+
+- name: Give each sender address the full host name
+  ansible.builtin.template:
+    src: sender_canonical.j2
+    dest: /etc/postfix/sender_canonical
+    owner: root
+    group: root
+    mode: '0644'
+  when: not (mail_is_hub | bool)
+
+- name: Set the From header of cron and anacron mail
+  ansible.builtin.template:
+    src: header_checks.j2
+    dest: /etc/postfix/header_checks
+    owner: root
+    group: root
+    mode: '0644'
+  when: not (mail_is_hub | bool)
+
+- name: Set the display name of each message to <short host name> <account>
+  ansible.builtin.template:
+    src: smtp_header_checks.j2
+    dest: /etc/postfix/smtp_header_checks
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Write the aliases
+  ansible.builtin.copy:
+    src: aliases
+    dest: /etc/aliases
+    owner: root
+    group: root
+    mode: '0644'
+
+# Programs that make a sender address without the MTA read this file.
+- name: Write the mail name
+  ansible.builtin.copy:
+    content: "{{ mail_host }}\n"
+    dest: /etc/mailname
+    owner: root
+    group: root
+    mode: '0644'
+
+# postfix and msmtp-mta each supply /usr/sbin/sendmail, so apt removes
+# msmtp-mta in the same step. There is no time with no sendmail.
+- name: Install postfix
+  ansible.builtin.apt:
+    name: postfix
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- ansible.builtin.import_tasks: msmtp-remove.yml
+
+# In check mode on a host that does not have postfix, the install task changes
+# nothing, and the tasks below and the handlers have no program to operate on.
+# They use this result, so that a --check run on a new host shows the changes
+# to the files and does not stop here.
+- name: Look for the postfix program
+  ansible.builtin.stat:
+    path: /usr/sbin/postfix
+  register: mail_postfix_program
+
+- name: Read the time of the aliases file
+  ansible.builtin.stat:
+    path: /etc/aliases
+  register: mail_aliases_source
+
+- name: Read the time of the alias database
+  ansible.builtin.stat:
+    path: /etc/aliases.db
+  register: mail_aliases_database
+
+# Not a handler: a handler does not run again if the run stopped before it,
+# and postfix then uses the old database with only a warning in the log. This
+# task compares the two files, so each run repairs that condition.
+- name: Build the alias database if it is absent or older than the aliases
+  ansible.builtin.command: newaliases
+  when:
+    - mail_postfix_program.stat.exists
+    - mail_aliases_source.stat.exists
+    - not mail_aliases_database.stat.exists
+      or mail_aliases_database.stat.mtime < mail_aliases_source.stat.mtime
+
+- name: Check the postfix configuration
+  ansible.builtin.command: postfix check
+  changed_when: false
+  when: mail_postfix_program.stat.exists
+
+- name: Start postfix
+  ansible.builtin.service:
+    name: postfix
+    state: started
+    enabled: true
+  when: mail_postfix_program.stat.exists
+
+- name: Read the time of the postfix configuration
+  ansible.builtin.stat:
+    path: /etc/postfix/main.cf
+  register: mail_postfix_config
+
+# postfix writes this file when it starts.
+- name: Read the start time of postfix
+  ansible.builtin.stat:
+    path: /var/spool/postfix/pid/master.pid
+  register: mail_postfix_pid
+
+# Not a handler, for the same reason as the alias database: if a run stops
+# after it wrote main.cf, a handler does not run, and the next run sees no
+# change. On the relay host the new mynetworks would then be in the file and
+# not in the process, with each later run green. This task compares the file
+# with the process, so each run repairs that condition.
+#
+# A restart and not a reload: postfix reads inet_interfaces only when it
+# starts. Mail in the queue stays there. The two regexp tables need no
+# restart; the postfix programs read them again within some minutes.
+- name: Restart postfix if its configuration is newer than the process
+  ansible.builtin.service:
+    name: postfix
+    state: restarted
+  when:
+    - mail_postfix_program.stat.exists
+    - mail_postfix_config.stat.exists
+    - mail_postfix_pid.stat.exists
+    - mail_postfix_config.stat.mtime > mail_postfix_pid.stat.mtime

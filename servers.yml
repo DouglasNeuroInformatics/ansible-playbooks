@@ -1,0 +1,54 @@
+---
+# Mail and log reports for the hosts in inventory-servers:
+#
+#     ansible-playbook -i inventory-servers servers.yml -K
+#     bin/ansible-playbook-2.16 -i inventory-servers servers.yml -K --limit old_python
+#
+# The second command is for the hosts with a system Python older than 3.9. See
+# the comment on [old_python] in inventory-servers. Without --limit, the second
+# command does all the servers in one run.
+#
+# These hosts get nothing else from this repository. Do not add the common
+# role here: it configures a host as a client of NIS and NFS, and cicus03 is
+# the server for the two.
+- name: Mail and log reports on the servers
+  # cicss04 did not answer on SSH when this play was written, so nobody
+  # examined its mail setup. Examine it before you remove the exclusion.
+  hosts: storageservers:userservers:appservers:!cicss04
+  become: true
+  gather_facts: false
+  pre_tasks:
+    # "always", or a run with --tags does not do this check, and then the fact
+    # gathering fails on these hosts.
+    - name: Skip a host that this Ansible version cannot manage
+      when:
+        - "'old_python' in group_names"
+        - ansible_version.full is version('2.17', '>=')
+      tags: always
+      block:
+        - name: Tell the operator how to run this host
+          ansible.builtin.debug:
+            msg: >-
+              Not changed: {{ inventory_hostname }} has a Python that
+              ansible-core {{ ansible_version.full }} cannot use. Run
+              bin/ansible-playbook-2.16 with --limit old_python.
+
+        - name: Stop the play for this host
+          ansible.builtin.meta: end_host
+
+    - name: Gather facts
+      ansible.builtin.setup:
+      tags: always
+
+  roles:
+    - {role: mail, tags: mail}
+    # After mail: logcheck needs an MTA, and apt installs exim4 if there is none.
+    - {role: logcheck, tags: logcheck}
+
+  tasks:
+    # The same daily logwatch report, at 05:00, as the workstations get.
+    - name: Daily logwatch report
+      ansible.builtin.import_role:
+        name: common
+        tasks_from: logs
+      tags: logs

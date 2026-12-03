@@ -1,0 +1,47 @@
+# {{ ansible_managed }}
+#
+# Send-only postfix. It accepts mail from programs on this host and passes all
+# of it on. It accepts nothing from the network. See group_vars/all/mail.yml.
+
+# The level that the Ubuntu package sets on a new installation of this release.
+# Without it, postfix writes "backwards-compatible default" warnings to the log.
+compatibility_level = {{ '3.6' if ansible_facts['distribution_version'] is version('22.04', '>=') else '2' }}
+
+# The sender address is <user>@<this host>.{{ mail_domain }}, the same as
+# msmtp made before. myhostname is set here and not read from the system: on
+# some hosts the system name is the short name and on others the full name.
+myhostname = {{ mail_host }}
+myorigin = $myhostname
+
+# Local names stay local, so that /etc/aliases applies to them. root goes to
+# the administrator there. All other mail goes to the relay.
+mydestination = $myhostname, localhost.{{ mail_domain }}, localhost
+alias_maps = hash:/etc/aliases, regexp:/etc/postfix/aliases-catchall
+alias_database = hash:/etc/aliases
+
+# The RTSS relay accepts only a From: address of the form
+# <name>@<host>.{{ mail_domain }}. myorigin above gives that form to an address
+# with no domain. These two tables correct the other cases; see the files.
+sender_canonical_maps = regexp:/etc/postfix/sender_canonical
+header_checks = regexp:/etc/postfix/header_checks
+
+# The display name of each message: <short host name> <account>. See the file.
+smtp_header_checks = regexp:/etc/postfix/smtp_header_checks
+
+# Try the RTSS relay first, then the lab relay. The brackets stop the MX lookup.
+relayhost = [{{ mail_relayhost }}]
+smtp_fallback_relay = [{{ mail_fallback_relay }}]
+
+# Listen on the loopback interface only, and only on IPv4: the lab network has
+# no IPv6, and "all" makes postfix write a warning at each start on a host
+# where IPv6 is off.
+inet_interfaces = loopback-only
+inet_protocols = ipv4
+mynetworks = 127.0.0.0/8
+smtpd_relay_restrictions = permit_mynetworks, reject
+
+biff = no
+append_dot_mydomain = no
+readme_directory = no
+mailbox_size_limit = 0
+recipient_delimiter = +

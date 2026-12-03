@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Runs ansible-playbook from ansible-core 2.16, for the hosts in the
+# [old_python] group of inventory-servers. ansible-core 2.17 and later need
+# Python 3.9 or later on the host that they manage; 2.16 is the last release
+# that operates with Python 3.6 (Ubuntu 18.04) and 3.8 (Ubuntu 20.04).
+#
+# uv gets that release into its own cache. It does not change the ansible that
+# is installed on this computer.
+#
+#     bin/ansible-playbook-2.16 -i inventory-servers servers.yml -K --limit old_python
+set -euo pipefail
+
+if ! command -v uvx > /dev/null; then
+  echo "uvx is not installed. See https://docs.astral.sh/uv/" >&2
+  exit 1
+fi
+
+# The callback plugin in ansible.cfg is written for the current ansible-core.
+export ANSIBLE_STDOUT_CALLBACK=default
+
+exec uvx --from 'ansible-core>=2.16,<2.17' ansible-playbook "$@"

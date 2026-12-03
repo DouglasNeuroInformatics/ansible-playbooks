@@ -1,0 +1,20 @@
+---
+# See group_vars/all/mail.yml for the addresses and the relay names.
+
+# True on the one host that relays for the others.
+mail_is_hub: "{{ inventory_hostname == mail_hub_host }}"
+
+# The subnets that the fallback relay accepts mail from. The list is in the
+# vault (group_vars/all/vault_mail.yml), because this repository is public.
+mail_hub_mynetworks: "{{ vault_mail_hub_mynetworks }}"
+
+# The common role writes the full /etc/apt/apt.conf.d/50unattended-upgrades,
+# with the mail settings in it. A host that does not get the common role keeps
+# its own file, and gets the mail settings from a small file of their own.
+mail_unattended_upgrades_dropin: true
+
+# The role stops before it changes a host if a script there calls msmtp by
+# name, because the role removes msmtp. Set this to true for a host after you
+# changed its scripts to call /usr/sbin/sendmail, or if the files that the
+# check found are not in use.
+mail_ignore_msmtp_use: false

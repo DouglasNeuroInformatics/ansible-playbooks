@@ -1,0 +1,73 @@
+---
+# The From: header of each service that sends mail to root. The form is
+#     <host FQDN> <<service>@<host FQDN>>
+# and group_vars/all/mail.yml gives the reasons for it. Each task that touches
+# a file of an optional package first looks for that file.
+
+# The GECOS is the display name on mail that a program sends as root with no
+# From: header of its own.
+- name: Give root the host name as its display name
+  ansible.builtin.user:
+    name: root
+    comment: "{{ mail_host }}"
+
+# regexp, so that the task replaces an old address and does not add a second
+# line. sudo does not read a file in sudoers.d that has a different mode.
+- name: Send sudo mail as sudo@<host>
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers.d/99-sudoers-config
+    create: true
+    owner: root
+    group: root
+    mode: '0440'
+    regexp: '^Defaults\s+mailfrom='
+    line: 'Defaults mailfrom="{{ mail_host }} <sudo@{{ mail_host }}>"'
+    validate: 'visudo -cf %s'
+
+# cron rejects a MAILFROM that has a display name, and writes "UNSAFE MAIL" to
+# the log for each mail. The From: header of cron mail is set in
+# /etc/postfix/header_checks. An earlier version of the common role wrote this
+# line.
+- name: Remove the MAILFROM line that cron rejects
+  ansible.builtin.lineinfile:
+    path: /etc/crontab
+    regexp: '^MAILFROM='
+    state: absent
+
+- name: Look for the mdadm configuration
+  ansible.builtin.stat:
+    path: /etc/mdadm/mdadm.conf
+  register: mail_mdadm_conf
+
+# The default From: of mdadm is "root" with no domain.
+- name: Send mdadm alerts as mdadm@<host>
+  ansible.builtin.lineinfile:
+    path: /etc/mdadm/mdadm.conf
+    regexp: '^MAILFROM\s'
+    line: "MAILFROM {{ mail_host }} <mdadm@{{ mail_host }}>"
+  when: mail_mdadm_conf.stat.exists
+
+- name: Look for the smartd mail scripts
+  ansible.builtin.stat:
+    path: /etc/smartmontools/run.d
+  register: mail_smartd_rund
+
+# smartd has no setting for the From: address. This file replaces the 10mail
+# script of the package, which sends as root.
+- name: Send smartd warnings as smartd@<host>
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/smartd-10mail"
+    dest: /etc/smartmontools/run.d/10mail
+    owner: root
+    group: root
+    mode: '0755'
+  when: mail_smartd_rund.stat.exists
+
+- name: Set the mail of unattended-upgrades
+  ansible.builtin.template:
+    src: unattended-upgrades-mail.j2
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-mail
+    owner: root
+    group: root
+    mode: '0644'
+  when: mail_unattended_upgrades_dropin | bool

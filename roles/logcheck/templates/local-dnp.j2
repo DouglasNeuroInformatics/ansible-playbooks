@@ -1,0 +1,151 @@
+{#- The start of each syslog line: time stamp (the old form or the ISO form of
+    Ubuntu 24.04) and host name. The package rules use the same expression. -#}
+{%- set p = '^([[:alpha:]]{3} [ :[:digit:]]{11}|[0-9T:.+-]{32}) [._[:alnum:]-]+ ' -%}
+{%- set d = mail_domain | regex_escape -%}
+# {{ ansible_managed }}
+#
+# Lines that report normal operation on the lab servers. logcheck does not
+# mail a line that one of these rules matches.
+#
+# Each rule is an extended regular expression (grep -E) for one full line.
+# Keep a rule as narrow as the line permits: a rule that is too wide hides a
+# failure. A line that reports a failure, a refusal or an unknown condition
+# must stay in the mail, and so must each line that no rule here names.
+#
+# These stay in the mail by decision (2026-12-03), do not add rules for them:
+#   - sudo sessions to root
+#   - SSH probes: invalid users, bad banners, connections closed before login
+#   - ypserv "refused connect ... shadow.byname" (cause not yet examined)
+#   - pcp-pmie warnings, and beszel-agent lines of the level WARN
+
+## Mail delivery
+#
+# Each report that logcheck sends makes the MTA write lines such as these. If
+# they are not ignored, the next report contains them, and a host with nothing
+# else to report sends a mail each hour that is only about the mail before.
+
+# postfix writes one of these lines for each message whose From: header the
+# mail role changes: the display name (smtp_header_checks) and the address of
+# cron and anacron mail (header_checks). The rules match only the two results
+# that those tables make, so a different replacement stays in the mail.
+{{ p }}postfix/smtp\[[0-9]+\]: [[:alnum:]]+: replace: header From: .*: From: "[a-z0-9-]+ [^" ]+" <[^<>@" ]+@[a-z0-9-]+\.{{ d }}>$
+{{ p }}postfix/cleanup\[[0-9]+\]: [[:alnum:]]+: replace: header From: (root \(Cron Daemon\)|Anacron <root>) from [^;]+; .*: From: (cron|anacron)@[a-z0-9-]+\.{{ d }}$
+
+# A session to the lab relay in which each command succeeded. A count such as
+# "rcpt=0/1" is a command that the relay refused: that line stays.
+{{ p }}postfix/smtpd\[[0-9]+\]: disconnect from [^ ]+\[[0-9a-f.:]+\]( [a-z]+=[0-9]+)+ commands=[0-9]+$
+
+## cron
+#
+# The package rule does not match the form that PAM writes from Ubuntu 22.04.
+{{ p }}CRON\[[0-9]+\]: pam_unix\(cron:session\): session opened for user [._[:alnum:]-]+\(uid=[0-9]+\) by [._[:alnum:]-]*\(uid=[0-9]+\)$
+
+## Sessions
+{{ p }}(systemd|\(systemd\)): pam_unix\(systemd-user:session\): session opened for user [._[:alnum:]-]+(\(uid=[0-9]+\))? by [._[:alnum:]-]*\(uid=[0-9]+\)$
+{{ p }}\(sd-pam\): pam_unix\(systemd-user:session\): session closed for user [._[:alnum:]-]+$
+{{ p }}systemd-logind\[[0-9]+\]: New session [[:alnum:]]+ of user [._[:alnum:]-]+\.$
+{{ p }}systemd-logind\[[0-9]+\]: Removed session [[:alnum:]]+\.$
+{{ p }}systemd-logind\[[0-9]+\]: Session [[:alnum:]]+ logged out\. Waiting for processes to exit\.$
+{{ p }}sshd\[[0-9]+\]: Disconnected from user [._[:alnum:]-]+ [0-9a-f.:]+ port [0-9]+$
+# Code 11 is "disconnected by the application": the client closed the session.
+# The text after it is free and comes from the client. A text with a square
+# bracket does not match: sshd adds "[preauth]" when the client did not log
+# in, and that is a probe, which stays in the mail.
+{{ p }}sshd\[[0-9]+\]: Received disconnect from [0-9a-f.:]+ port [0-9]+:11:( [^][]*)?$
+
+## systemd units that start and stop as designed
+{{ p }}systemd\[[0-9]+\]: [^ ]+: Succeeded\.$
+{{ p }}systemd\[[0-9]+\]: [^ ]+: Deactivated successfully\.$
+{{ p }}systemd\[[0-9]+\]: [^ ]+: Consumed [0-9a-z. ]+ CPU time.*$
+{{ p }}systemd\[[0-9]+\]: (Starting|Started|Finished|Stopping|Stopped|Reached target|Stopped target|Listening on|Closed|Created slice|Removed slice|Mounting|Mounted|Unmounting|Unmounted) .+$
+{{ p }}systemd\[[0-9]+\]: Startup finished in [0-9a-z. ]+\.$
+{{ p }}systemd\[[0-9]+\]: Queued start job for default target .+\.$
+{{ p }}systemd\[[0-9]+\]: Activating special unit exit\.target\.\.\.$
+{{ p }}systemd\[[0-9]+\]: Reloading( requested from client PID [0-9]+ .*)?\.\.\.$
+{{ p }}systemd\[[0-9]+\]: Reloading( finished in [0-9]+ ms)?\.$
+# The user manager of a session that ended.
+{{ p }}systemd\[[0-9]+\]: Received SIGRTMIN\+24 from PID [0-9]+ \(kill\)\.$
+# A unit with a Condition that is not true does not start. That is the design
+# of the unit, not a failure. The first form is from systemd before version 250.
+{{ p }}systemd\[[0-9]+\]: Condition check resulted in .+ being skipped\.$
+{{ p }}systemd\[[0-9]+\]: .+ was skipped because of an unmet condition check \(.+\)\.$
+{{ p }}dbus-daemon\[[0-9]+\]: \[system\] Activating via systemd: service name='[^']+' unit='[^']+' requested by .*$
+{{ p }}dbus-daemon\[[0-9]+\]: \[system\] Successfully activated service '[^']+'$
+
+# cicus03 does not start a user manager for the NIS users: a drop-in for
+# user@.service has an ExecCondition. systemd writes these two lines for each
+# login of such a user.
+{{ p }}systemd\[1\]: user@[0-9]+\.service: Skipped due to 'exec-condition'\.$
+{{ p }}systemd\[1\]: Condition check resulted in user@[0-9]+\.service - User Manager for UID [0-9]+ being skipped\.$
+
+## ZFS snapshots
+#
+# Only a run with no warnings.
+{{ p }}zfs-auto-snap: @zfs-auto-snap_[[:alnum:]_-]+, [0-9]+ created, [0-9]+ destroyed, 0 warnings\.$
+
+## NFS server
+{{ p }}rpc\.mountd\[[0-9]+\]: v[0-9.]+ client (attached|detached): .*$
+{{ p }}rpc\.mountd\[[0-9]+\]: message repeated [0-9]+ times: \[ v[0-9.]+ client (attached|detached): .*\]$
+{{ p }}nfsrahead\[[0-9]+\]: setting [^ ]+ readahead to [0-9]+$
+
+## Containers that start and stop
+#
+# dockerd and containerd give each line a level. Only "info" goes, with two
+# exceptions that these daemons write at "warning" for each container.
+{{ p }}(dockerd|containerd)\[[0-9]+\]: time="[^"]+" level=info .*$
+{{ p }}containerd\[[0-9]+\]: time="[^"]+" level=warning msg="cleaning up after shim disconnected" .*$
+{{ p }}dockerd\[[0-9]+\]: time="[^"]+" level=warning msg="Security options with `:` as a separator are deprecated .*$
+{{ p }}kernel: (\[ *[0-9.]+\] )?(br-[0-9a-f]+|docker[0-9]+): port [0-9]+\(veth[0-9a-f]+\) entered (blocking|disabled|forwarding|listening|learning) state$
+{{ p }}kernel: (\[ *[0-9.]+\] )?veth[0-9a-f]+( \(unregistering\))?: (entered|left) (promiscuous|allmulticast) mode$
+{{ p }}kernel: (\[ *[0-9.]+\] )?(device veth[0-9a-f]+ (entered|left) promiscuous mode)$
+{{ p }}kernel: (\[ *[0-9.]+\] )?eth[0-9]+: renamed from veth[0-9a-f]+$
+{{ p }}kernel: (\[ *[0-9.]+\] )?veth[0-9a-f]+: renamed from eth[0-9]+$
+{{ p }}systemd-networkd\[[0-9]+\]: (veth[0-9a-f]+|br-[0-9a-f]+|docker[0-9]+): (Link UP|Link DOWN|Gained carrier|Lost carrier|Gained IPv6LL)$
+
+## Tunnel client
+#
+# frpc gives each line a level: [I] is information. rsyslog writes the colour
+# codes of the program as #033[...m.
+{{ p }}frpc\[[0-9]+\]: [0-9/]+ [0-9:]+ (#033\[[0-9;]*m)?\[I\] .*$
+
+## Monitor agent
+#
+# beszel-agent writes one of these lines each hour for each disk that gives it
+# no SMART data. Only this INFO line goes. smartd reports the disks; its lines
+# stay in the mail.
+{{ p }}beszel-agent\[[0-9]+\]: [0-9/]+ [0-9:]+ INFO (no valid SMART data found|smartctl failed) device=[^ ]+( err="[^"]*")?$
+
+## Web proxy
+#
+# caddy writes one JSON object for each line. Only the "info" level goes.
+{{ p }}caddy\[[0-9]+\]: \{"level":"info",.*$
+
+## Scheduled jobs that report success
+{{ p }}upptime-monitor: ===  MONITOR (STARTED|FINISHED): .*$
+{{ p }}upptime-monitor: Verifying: .*$
+# "down" also goes, by decision: the job writes it each 5 minutes for each site
+# that this host cannot reach, and the status page of upptime shows the state.
+{{ p }}upptime-monitor:   Result: (up|down) \([0-9]+\)\. .*$
+{{ p }}upptime-monitor: Making github refresh upptime's status page \.\.\.$
+{{ p }}openwebui-shared-cleanup: [0-9]+ files, [0-9]+ older than [0-9]+h$
+{{ p }}snapd\[[0-9]+\]: storehelpers\.go:[0-9]+: cannot refresh: snap has no updates available: .*$
+{{ p }}snapd\[[0-9]+\]: snapmgr\.go:[0-9]+: performing periodic snap downloads cache cleanup$
+{{ p }}snapd\[[0-9]+\]: cache\.go:[0-9]+: removed [0-9]+ entries/ +[0-9]+ from downloads cache$
+{{ p }}fstrim\[[0-9]+\]: [^ ]+: [0-9.]+ [KMGT]?i?B \([0-9]+ bytes\) trimmed on [^ ]+$
+{{ p }}slurm-node-recovery: Checking [._[:alnum:]-]+$
+{{ p }}PackageKit: daemon (start|quit)$
+# "[^ ]+" and not "." for the bullet: it is one character in a UTF-8 locale and
+# three bytes when cron runs logcheck with no locale.
+{{ p }}fwupdmgr\[[0-9]+\]: (Updating [._[:alnum:]-]+|Successfully downloaded new metadata:.*| [^ ]+ [0-9]+ devices? (is|are) .*)$
+# The text that Ubuntu shows at login, which a timer downloads.
+{{ p }}[0-9]+-motd-news\[[0-9]+\]: .*$
+
+## Unattended upgrades
+#
+# What a run writes when it starts. The result of the run is not here: a
+# failure is a different line and stays in the mail.
+{{ p }}unattended-upgrade: (Starting unattended upgrades script|Enabled logging to syslog via daemon facility|Allowed origins are: .*|Initial (blacklist|whitelist)( \(not strict\))?:( .*)?|Package [^ ]+ is marked to be held back\.|Writing dpkg log to [^ ]+|No packages found that can be upgraded unattended and no pending auto-removals)$
+# Python 3.12 writes this warning for each run on Ubuntu 24.04. It is a known
+# defect of the unattended-upgrades package and reports no fault of the host.
+{{ p }}apt\.systemd\.daily\[[0-9]+\]: /usr/bin/unattended-upgrade:[0-9]+: DeprecationWarning: This process \(pid=[0-9]+\) is multi-threaded, use of fork\(\) may lead to deadlocks in the child\.$
+{{ p }}apt\.systemd\.daily\[[0-9]+\]:   pid = os\.fork\(\)$

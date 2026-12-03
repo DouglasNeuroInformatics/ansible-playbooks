@@ -57,3 +57,10 @@ apt_cached_repos:
     url: packages.microsoft.com/repos/code
   - name: chromerepo
     url: dl.google.com/linux/chrome/deb
+  # The archive of the Dell factory image (the oem-somerville-* packages add
+  # it). It has no https service: port 443 opens and then gives no answer, so
+  # with https apt waits on it and the refresh of the package lists does not
+  # end. Listed here so that the source stays http. It needs no Remap rule on
+  # the cache host, because there is no https upstream to map it to.
+  - name: dellrepo
+    url: dell.archive.canonical.com

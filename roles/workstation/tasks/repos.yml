@@ -42,6 +42,9 @@
     architectures: amd64
     signed_by: https://dl.xanmod.org/archive.key
 
+# The module downloads the key at each run. When all hosts ask at the same
+# time, apt.fury.io answers some of them with "401 Unauthorized" or not at
+# all, and the same request succeeds a moment later.
 - name: Add wezterm repo
   ansible.builtin.deb822_repository:
     name: wezterm
@@ -50,6 +53,10 @@
     components: "*"
     architectures: amd64
     signed_by: https://apt.fury.io/wez/gpg.key
+  register: wezterm_repo
+  until: wezterm_repo is succeeded
+  retries: 5
+  delay: 15
 
 - name: Add turbovnc repo
   ansible.builtin.deb822_repository:

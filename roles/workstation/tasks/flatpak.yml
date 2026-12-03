@@ -73,5 +73,21 @@
   ansible.builtin.systemd:
     daemon_reload: yes
 
+# Give the full unit name, with .timer. Without the suffix, the systemd module
+# uses the service: it then ran the full flatpak update in the play, which
+# takes minutes and fails the host when a download fails, and the timer was
+# never enabled.
 - name: enable flatpak update timer
-  systemd: state=started enabled=true name=flatpak-update daemon_reload=yes
+  ansible.builtin.systemd:
+    name: flatpak-update.timer
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# The task above enabled the service in the past, so the update also ran at
+# each boot, before the login screen. The timer starts it two minutes after
+# boot. A run that is in progress is not stopped.
+- name: Do not run the flatpak update at boot outside its timer
+  ansible.builtin.systemd:
+    name: flatpak-update.service
+    enabled: false

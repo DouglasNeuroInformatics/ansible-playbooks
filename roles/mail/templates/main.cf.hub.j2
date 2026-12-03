@@ -1,0 +1,44 @@
+# {{ ansible_managed }}
+#
+# The lab relay. It accepts mail from the lab subnets and passes it to the RTSS
+# relay. Hosts use it only when the RTSS relay does not answer them. See
+# group_vars/all/mail.yml.
+#
+# This file gives the same settings as the configuration that was made by hand
+# on cicvmhost01, with two differences: mynetworks has more subnets, and
+# smtp_header_checks (the last setting) is new.
+
+smtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)
+biff = no
+
+# appending .domain is the MUA's job.
+append_dot_mydomain = no
+
+readme_directory = no
+
+compatibility_level = 2
+
+# TLS parameters
+smtpd_tls_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
+smtpd_tls_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
+smtpd_use_tls=yes
+smtpd_tls_session_cache_database = btree:${data_directory}/smtpd_scache
+smtp_tls_session_cache_database = btree:${data_directory}/smtp_scache
+
+smtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination
+myhostname = {{ mail_host }}
+alias_maps = hash:/etc/aliases
+alias_database = hash:/etc/aliases
+myorigin = /etc/mailname
+mydestination = $myhostname, {{ mail_host }}, localhost.{{ mail_domain }}, localhost
+relayhost = {{ mail_relayhost }}
+mynetworks = {{ mail_hub_mynetworks | join(' ') }}
+mailbox_size_limit = 0
+recipient_delimiter = +
+inet_interfaces = all
+inet_protocols = all
+
+# The display name of each message: <short host name> <account>. This applies
+# to the mail of this host and to the mail that it relays for the lab hosts.
+# See the file.
+smtp_header_checks = regexp:/etc/postfix/smtp_header_checks

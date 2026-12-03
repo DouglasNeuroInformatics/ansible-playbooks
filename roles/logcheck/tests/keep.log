@@ -1,0 +1,39 @@
+Dec  2 17:27:01 server1 smartd[75300]: Device: /dev/sda, SMART Failure: FAILURE PREDICTION THRESHOLD EXCEEDED: ascq=0xfd
+Dec  2 17:27:01 server1 smartd[75300]: Device: /dev/sdb [SAT], 8 Currently unreadable (pending) sectors
+Dec  2 17:03:09 relay1 postfix/smtpd[16307]: disconnect from ws1.douglas.rtss.qc.ca[192.0.2.86] ehlo=1 mail=1 rcpt=0/1 data=0/1 commands=2/4
+Dec  2 17:03:09 relay1 postfix/smtpd[16307]: NOQUEUE: reject: RCPT from ws1.douglas.rtss.qc.ca[192.0.2.86]: 454 4.7.1 <root@example.org>: Relay access denied; from=<root@ws1.douglas.rtss.qc.ca> to=<root@example.org> proto=ESMTP helo=<ws1.douglas.rtss.qc.ca>
+2026-12-02T17:03:09.100000-05:00 server1 postfix/smtp[4411]: 0123456789A: to=<root@example.org>, relay=none, delay=120, delays=0.01/0/120/0, dsn=4.4.1, status=deferred (connect to relay1.douglas.rtss.qc.ca[192.0.2.5]:25: Connection timed out)
+2026-12-02T14:16:04.501777-05:00 server1 sudo: pam_unix(sudo-i:session): session opened for user root(uid=0) by localadmin(uid=1000)
+2026-12-02T14:16:04.501777-05:00 server1 sudo:  labuser : user NOT in sudoers ; PWD=/ ; USER=root ; COMMAND=/usr/bin/true
+2026-12-02T14:16:04.501777-05:00 server1 sshd[4411]: pam_extrausers(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.0.2.44  user=labuser
+2026-12-02T14:52:41.658615-05:00 server1 sshd[2810627]: banner exchange: Connection from 198.51.100.150 port 35072: invalid format
+2026-12-02T14:52:41.658615-05:00 server1 sshd[2810627]: Connection closed by 198.51.100.150 port 35072
+Dec  2 03:11:02 server1 sshd[4411]: Invalid user nessus from 192.0.2.77 port 51234
+Dec  2 03:11:02 server1 sshd[4411]: Received disconnect from 192.0.2.77 port 51234:2: Too many authentication failures [preauth]
+2026-12-02T16:31:42.054890-05:00 server1 ypserv[1770237]: refused connect from 192.0.2.53 port 33588 to procedure ypproc_match (nisdomain,shadow.byname;-1)
+2026-12-02T16:06:51.475074-05:00 server1 pcp-pmie[4411]: High per disk average queue length 12.5%await[sdh]@server1.douglas.rtss.qc.ca
+2026-12-02T20:24:52.080808-05:00 server1 caddy[2071]: {"level":"error","ts":1796261092.08,"logger":"tls.renew","msg":"could not get certificate from issuer","identifier":"app.example.org"}
+2026-12-02T20:24:52.080808-05:00 server1 caddy[2071]: {"level":"warn","ts":1796261092.08,"logger":"tls.issuance.acme.acme_client","msg":"HTTP request failed; retrying"}
+2026-12-02T10:00:01.100000-05:00 server1 dockerd[1900]: time="2026-12-02T10:00:01.100000000-05:00" level=error msg="collecting stats for container /app-1: no metrics received"
+2026-12-02T10:00:01.100000-05:00 server1 containerd[1800]: time="2026-12-02T10:00:01.100000000-05:00" level=warning msg="cleanup warnings time=\"2026-12-02T10:00:01-05:00\" level=warning msg=\"failed to remove runc container\""
+2026-12-02T10:00:01.100000-05:00 server1 frpc[2100]: 2026/12/02 10:00:01 #033[1;33m[W] [service.go:298] [0123456789abcdef] connect to server error: dial tcp 192.0.2.9:7000: i/o timeout#033[0m
+Dec  2 17:15:04 relay1 zfs-auto-snap: @zfs-auto-snap_frequent-2026-12-02-2215, 1 created, 1 destroyed, 2 warnings.
+Dec  2 06:11:02 server1 systemd[1]: fwupd-refresh.service: Failed with result 'exit-code'.
+Dec  2 06:11:02 server1 systemd[1]: Failed to start Refresh fwupd metadata and update motd.
+Dec  2 06:11:02 server1 systemd[1]: nfs-server.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-02T06:11:02.100000-05:00 server1 systemd[1]: user@1372.service: Start request repeated too quickly.
+2026-12-02T06:01:29.100000-05:00 server1 unattended-upgrade: An error occurred: nothing to repeat at position 0
+2026-12-02T06:01:29.100000-05:00 server1 apt.systemd.daily[4411]: re.error: nothing to repeat at position 0
+2026-12-02T06:01:29.100000-05:00 server1 unattended-upgrade: Packages that will be upgraded: rsync rsyslog
+2026-12-02T22:50:01.100000-05:00 server1 slurm-node-recovery: SKIP ws1: SSH or passwordless sudo check failed
+2026-12-02T10:00:01.100000-05:00 server1 kernel: EXT4-fs error (device sda1): ext4_lookup:1855: inode #2: comm ls: deleted inode referenced: 12
+2026-12-02T10:00:01.100000-05:00 server1 kernel: Out of memory: Killed process 4411 (python3) total-vm:1024kB
+2026-12-02T10:00:01.100000-05:00 server1 CRON[4411]: (root) UNSAFE MAIL (server1.douglas.rtss.qc.ca <cron@server1.douglas.rtss.qc.ca>)
+Dec  2 03:11:02 server1 sshd[4411]: Received disconnect from 192.0.2.77 port 51234:11: Bye Bye [preauth]
+Dec  2 03:11:02 server1 sshd[4411]: Received disconnect from 192.0.2.77 port 51234:11:  [preauth]
+Dec  2 03:11:02 server1 sshd[4411]: Disconnected from authenticating user root 192.0.2.77 port 51234 [preauth]
+2026-12-02T16:06:51.475074-05:00 server1 beszel-agent[3919949]: 2026/12/02 16:06:51 WARN WebSocket connection failed err="context deadline exceeded"
+2026-12-02T16:06:51.475074-05:00 server1 beszel-agent[3919949]: 2026/12/02 16:06:51 WARN Disconnected from hub
+2026-12-03T09:02:05.100000-05:00 server1 postfix/smtp[4411]: 0123456789B: replace: header Subject: status report: Subject: something else
+2026-12-03T09:02:05.100000-05:00 server1 postfix/smtp[4411]: 0123456789B: replace: header From: root@server1.douglas.rtss.qc.ca: From: Someone <someone@example.org>
+2026-12-03T09:02:05.100000-05:00 server1 postfix/cleanup[4411]: 0123456789B: reject: header Subject: test from local; from=<root@server1.douglas.rtss.qc.ca>: 5.7.1 message content rejected

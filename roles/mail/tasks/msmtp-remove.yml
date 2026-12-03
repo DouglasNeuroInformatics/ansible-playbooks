@@ -1,0 +1,59 @@
+---
+# apt removed msmtp-mta when it installed postfix. This removes the remainder.
+- name: Remove msmtp
+  ansible.builtin.apt:
+    name:
+      - msmtp-mta
+      - msmtp
+    state: absent
+    purge: true
+
+# On cicss05, msmtp 1.8.25 was compiled by hand in December 2023 and installed
+# on top of the files of the Ubuntu package (1.8.6). dpkg removes the files
+# that it knows, with the new content. The files below are those that the
+# manual installation added and that no package owns. /usr/etc/msmtprc is the
+# configuration name of a build with the /usr prefix; there it is a link to
+# /etc/msmtprc.
+- name: Remove the files of msmtp that no package owns
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/msmtprc
+    - /usr/etc/msmtprc
+    - /usr/local/etc/msmtprc
+    - /usr/bin/msmtp
+    - /usr/bin/msmtpd
+    - /usr/share/info/msmtp.info
+    - /usr/share/man/man1/msmtp.1
+    - /usr/share/man/man1/msmtpd.1
+
+- name: Look for message catalogs of msmtp that no package owns
+  ansible.builtin.find:
+    paths: /usr/share/locale
+    patterns: msmtp.mo
+    recurse: true
+  register: mail_msmtp_catalogs
+
+- name: Remove the message catalogs of msmtp
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ mail_msmtp_catalogs.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# The last check: after the steps above, no msmtp must be in the PATH of root.
+- name: Look for an msmtp that is still in the PATH
+  ansible.builtin.shell: PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin command -v msmtp || true
+  register: mail_msmtp_remains
+  changed_when: false
+  check_mode: false
+
+- name: Stop if an msmtp program remains
+  ansible.builtin.assert:
+    that: mail_msmtp_remains.stdout | length == 0
+    fail_msg: >-
+      {{ mail_msmtp_remains.stdout }} is still on {{ inventory_hostname }}
+      after the package was removed. Find where it came from and remove it.
+  when: not ansible_check_mode

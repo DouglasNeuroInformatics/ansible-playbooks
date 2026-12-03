@@ -1,0 +1,66 @@
+---
+# msmtp was the MTA of these hosts, and this role removes it. Most programs
+# call /usr/sbin/sendmail, which postfix supplies in its place. A script that
+# calls "msmtp" by name stops working. Some hosts also got a newer msmtp that
+# was compiled by hand. These tasks look for the two conditions before the
+# role changes the host, and they also run in check mode.
+
+# The directories of the root PATH that are not for packages, and /opt. A
+# program here is not removed with the package, and a sendmail here is found
+# before the one of postfix by each program that searches the PATH.
+- name: Look for an msmtp or a sendmail that is not from a package
+  ansible.builtin.shell: |
+    for f in /usr/local/sbin/sendmail /usr/local/bin/sendmail \
+             /usr/local/sbin/msmtp /usr/local/bin/msmtp /opt/*/bin/msmtp /opt/bin/msmtp; do
+      if [ -e "$f" ] || [ -L "$f" ]; then echo "$f"; fi
+    done
+  register: mail_msmtp_other_places
+  changed_when: false
+  check_mode: false
+
+# In the places that run what they contain (crontabs, cron directories,
+# systemd units, /usr/local), each file that names msmtp counts.
+#
+# In the home of root, only a file that can run counts: one that is executable
+# or that starts with "#!". The first version of this task took each text
+# file, and on the real servers it stopped the play for shell history files
+# (.bash_history-12345.tmp), for a mail text that root had sent with msmtp, and
+# for the source of msmtp itself in /root/msmtp-1.8.25. None of these is a
+# script that stops working. A directory with a name that starts with "msmtp"
+# is the source of the program and is not searched.
+#
+# A line counts only if msmtp is before a "#" on it: a comment is not a call.
+# The logwatch unit of the common role had the word in a comment, and that
+# stopped the play on each host that had the unit.
+- name: Look for scripts that call msmtp by name
+  ansible.builtin.shell: |
+    command -v msmtp > /dev/null || exit 0
+    {
+      find /var/spool/cron/crontabs /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily \
+        /etc/cron.weekly /etc/cron.monthly /etc/systemd/system /usr/local/bin /usr/local/sbin \
+        -xdev -type f -size -1024k 2>/dev/null
+      find /root -xdev -maxdepth 3 -type d -name 'msmtp*' -prune -o \
+        -type f -size -1024k ! -name '.*history*' -print 2>/dev/null |
+        while IFS= read -r f; do
+          if [ -x "$f" ] || [ "$(head -c 2 "$f" 2>/dev/null | tr -d '\0')" = '#!' ]; then
+            printf '%s\n' "$f"
+          fi
+        done
+    } | xargs -r -d '\n' grep -lIwE '^[^#]*msmtp' 2>/dev/null || true
+  register: mail_msmtp_scripts
+  changed_when: false
+  check_mode: false
+
+- name: Stop if a manual step is necessary for msmtp
+  ansible.builtin.assert:
+    that:
+      - mail_msmtp_other_places.stdout_lines | length == 0
+      - mail_msmtp_scripts.stdout_lines | length == 0
+    fail_msg: >-
+      Nothing was changed on {{ inventory_hostname }}. Programs that are not
+      from a package: {{ mail_msmtp_other_places.stdout_lines | join(', ') | default('none', true) }}.
+      Files that call msmtp by name: {{ mail_msmtp_scripts.stdout_lines | join(', ') | default('none', true) }}.
+      Remove the programs, and change the files to call /usr/sbin/sendmail.
+      Then run the play again. If the files are not in use, run it with
+      -e mail_ignore_msmtp_use=true.
+  when: not (mail_ignore_msmtp_use | bool)

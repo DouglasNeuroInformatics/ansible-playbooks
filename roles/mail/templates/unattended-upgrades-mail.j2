@@ -1,0 +1,12 @@
+// {{ ansible_managed }}
+//
+// The mail settings of unattended-upgrades, for a host where Ansible does not
+// write the full 50unattended-upgrades. apt reads this file after that one, so
+// these values apply. See group_vars/all/mail.yml for the form of the sender.
+Unattended-Upgrade::Mail "root";
+Unattended-Upgrade::Sender "{{ mail_host }} <unattended-upgrades@{{ mail_host }}>";
+
+// Mail only when an upgrade fails. MailReport is the setting from Ubuntu 20.04;
+// MailOnlyOnError is the one that Ubuntu 18.04 reads.
+Unattended-Upgrade::MailReport "only-on-error";
+Unattended-Upgrade::MailOnlyOnError "true";

@@ -28,15 +28,21 @@
     owner: root
     group: root
     mode: '0644'
+  register: logwatch_timer_unit
 
 # Give the full unit name, with .timer. Without the suffix, the systemd module
 # uses the service, and the timer does not start.
+#
+# In check mode the task above does not write the unit. On a host that does
+# not have the timer, systemd then does not know it, and this task would stop
+# the check run with an error.
 - name: Enable the logwatch timer
   ansible.builtin.systemd:
     name: logwatch.timer
     state: started
     enabled: true
     daemon_reload: true
+  when: not (ansible_check_mode and logwatch_timer_unit is changed)
 
 # The package runs logwatch from cron.daily, which anacron starts at 07:30 or
 # later. The timer replaces it; if this file stays, each host sends two reports.

@@ -1,0 +1,12 @@
+{%- set short = mail_host.split('.')[0] -%}
+# {{ ansible_managed }}
+#
+# postfix regexp table for sender_canonical_maps. The RTSS relay rejects a
+# message ("rejected by organization policy") if the From: address is not of
+# the form <name>@<host>.{{ mail_domain }}.
+#
+# postfix adds @{{ mail_host }} to an address that has no
+# domain. This table also corrects a sender address that a program made from
+# "localhost" or from the short host name. It applies to the envelope sender
+# and to the From: header.
+/^([^@]+)@(localhost|localhost\.localdomain|localhost\.{{ mail_domain | regex_escape }}|{{ short | regex_escape }}|{{ short | regex_escape }}\.localdomain)$/    ${1}@{{ mail_host }}

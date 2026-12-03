@@ -10,5 +10,16 @@ cicss06
 cicus03
 dnpus01
 
-[vmservers]
+[appservers]
 dnpapphost01
+cicvmhost01
+chatdnp
+
+# Hosts with a system Python older than 3.9. ansible-core 2.17 and later
+# cannot run a module there. servers.yml skips them with a message;
+# bin/ansible-playbook-2.16 manages them. A python3.9 that was added to such a
+# host does not help: there is no python3-apt for it, so the apt module fails.
+# Remove a host from this group after its OS upgrade.
+[old_python]
+cicvmhost01
+cicss05

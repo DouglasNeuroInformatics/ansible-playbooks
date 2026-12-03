@@ -1,0 +1,3 @@
+---
+- ansible.builtin.import_tasks: postfix.yml
+- ansible.builtin.import_tasks: senders.yml

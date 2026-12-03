@@ -23,6 +23,14 @@ $ printf '%s' 'the-vault-password' > .vault_pass && chmod 600 .vault_pass
 $ ansible-galaxy role install bodsch.snapd mambaorg.micromamba
 ```
 
+## Mail
+
+The `mail` role installs postfix on each host. A host first tries the RTSS
+relay and, if that gives no answer, the lab relay; `group_vars/all/mail.yml`
+gives the reasons and the form of the `From:` addresses. The role stops before
+it changes a host if a script there calls `msmtp` by name, and it names the
+files: change them to call `/usr/sbin/sendmail`, then run the play again.
+
 ## Servers
 
 `servers.yml` gives the hosts in `inventory-servers` their mail setup (postfix),
@@ -56,9 +64,6 @@ $ bin/ansible-playbook-2.16 -i inventory-servers servers.yml -K
 cicvmhost01 is the fallback mail relay of all hosts. For a first run, do it
 alone and last, and look at the `--diff` of `/etc/postfix/main.cf` before the
 real run: the only setting that changes is `mynetworks`.
-
-The play stops before it changes a host if a script there calls `msmtp` by
-name, and it names the files. Change them to call `/usr/sbin/sendmail`.
 
 ### logcheck rules
 

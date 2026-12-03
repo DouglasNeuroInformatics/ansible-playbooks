@@ -56,7 +56,7 @@
 # script of the package, which sends as root.
 - name: Send smartd warnings as smartd@<host>
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/files/smartd-10mail"
+    src: smartd-10mail
     dest: /etc/smartmontools/run.d/10mail
     owner: root
     group: root

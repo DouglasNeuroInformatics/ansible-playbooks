@@ -8,6 +8,8 @@
   roles:
     - {role: apt-proxy, tags: always}   # must precede every role that touches apt
     - mambaorg.micromamba
+    # Before common: the MTA must be there when common installs mailutils.
+    - {role: mail, tags: mail, mail_unattended_upgrades_dropin: false}
     - common
     - workstation
 
@@ -16,4 +18,5 @@
   roles:
     - {role: apt-proxy, tags: always}   # must precede every role that touches apt
     - mambaorg.micromamba
+    - {role: mail, tags: mail, mail_unattended_upgrades_dropin: false}
     - common

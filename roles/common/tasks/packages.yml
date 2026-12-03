@@ -40,8 +40,6 @@
     - ccache
     - watchdog
     - mailutils
-    - msmtp-mta
-    - msmtp
     - htop
     - iotop-c
     - xauth

@@ -8,7 +8,7 @@
 # $1, followed by the arguments smartd_warning.sh built for the mailer:
 #   -s <subject> <address>
 # The address is whatever the -m directive in smartd.conf names, so /etc/aliases
-# still decides where it lands -- msmtp expands it.
+# still decides where it lands -- postfix expands it.
 
 input=$1
 shift

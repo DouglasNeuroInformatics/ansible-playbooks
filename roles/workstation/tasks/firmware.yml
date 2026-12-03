@@ -13,8 +13,13 @@
 # will not install linux-firmware while a dependency is held. The hold patterns
 # no longer match it, so this only clears what they left behind. apt-mark does
 # not wait for the dpkg lock; see apt-hold.yml.
-- name: Release the old hold on nvidia firmware
-  ansible.builtin.command: apt-mark unhold linux-firmware-nvidia-graphics
+#
+# The old 'linux-*' hold left linux-firmware itself held on some hosts. The
+# install below then does nothing for it, because it is present, and the new
+# linux-firmware-nvidia-graphics "Breaks" the old linux-firmware, so apt stops
+# with "you have held broken packages".
+- name: Release the old holds on firmware
+  ansible.builtin.command: apt-mark unhold linux-firmware linux-firmware-nvidia-graphics
   register: firmware_unhold
   changed_when: "'Canceled hold' in firmware_unhold.stdout"
   until: "'lock' not in firmware_unhold.stderr"

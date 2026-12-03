@@ -11,12 +11,18 @@
     # evaluated, so it is only valid after the registers below have all run.
     # Gated on host_idle, not maintenance_window, so force_maintenance alone
     # never reboots a busy host; see group_vars/all/maintenance.yml.
+    #
+    # nvidia_reboot_waits covers a run that stopped between the driver change
+    # and the reboot. The next run changes nothing, so without it that host
+    # is never restarted, and nvidia-smi and CUDA fail there with
+    # "Driver/library version mismatch" until a person restarts it.
     reboot_pending: >-
       {{ ((force_reboot | default(false) | bool) or (host_idle | bool))
          and ((nvidia_installed.changed | default(false))
               or (nvidia_removed.changed | default(false))
               or (kernel_installed.changed | default(false))
-              or (firmware_installed.changed | default(false))) }}
+              or (firmware_installed.changed | default(false))
+              or (nvidia_reboot_waits.stdout | default('0') | int > 0)) }}
   become: yes
   roles:
     - {role: apt-proxy, tags: always}   # roles run before tasks; everything below uses apt
@@ -91,6 +97,15 @@
           vars:
             apt_hold_action: hold
 
+    # The new libraries with the old module still loaded: see reboot_pending.
+    - name: Look for an nvidia driver change that waits for a reboot
+      ansible.builtin.shell: |
+        command -v nvidia-smi > /dev/null || { echo 0; exit 0; }
+        nvidia-smi 2>&1 | grep -c 'version mismatch' || true
+      register: nvidia_reboot_waits
+      changed_when: false  # This task never changes system state
+      check_mode: false    # read-only, and the reboot gate depends on it
+
     - name: setuid bit on /sbin/unix_chkpwd
       ansible.builtin.file:
         path: /sbin/unix_chkpwd
@@ -132,16 +147,35 @@
     # rc 2 is fwupd's "nothing to do", not a failure. --no-reboot-check stops
     # fwupdmgr from taking the reboot into its own hands; the task below owns
     # that, and it honours the slurm and logged-in-user gates.
+    #
+    # Not fatal, for the same reason as the refresh above. On one host fwupd
+    # could not write to the UEFI variables; the play stopped there, before
+    # the reboot, with a new nvidia driver installed and the old one loaded.
+    # The task after this one reports the failure.
     - name: Stage firmware updates
       ansible.builtin.command: fwupdmgr update --assume-yes --no-reboot-check
       register: fwupd_update
       changed_when: fwupd_update.rc == 0
-      failed_when: fwupd_update.rc not in [0, 2]
+      failed_when: false
       when:
         - reboot_pending | bool
         - fwupdmgr_binary.stat.exists | default(false)
 
+    # In the summary at the end of the run (show_custom_stats in ansible.cfg).
+    - name: Report a firmware update that fwupd could not stage
+      ansible.builtin.set_stats:
+        data:
+          firmware_not_staged: "{{ (fwupd_update.stderr | default('')).splitlines() | last | default('') }}"
+        per_host: true
+      when:
+        - fwupd_update.rc is defined
+        - fwupd_update.rc not in [0, 2]
+
+    # 20 minutes: a host that applies firmware at boot restarts more than one
+    # time, and three hosts were reported as failed after the old limit of
+    # 5 minutes while they were still in that step. The module returns when
+    # the host answers, so a host that restarts fast does not wait.
     - name: Reboot if changes
       reboot:
-        reboot_timeout: 300
+        reboot_timeout: 1200
       when: reboot_pending | bool

@@ -39,15 +39,21 @@
   notify:
     - restart watchdog
 
-- name: set ntp primary
-  lineinfile: dest=/etc/systemd/timesyncd.conf regexp="^NTP=" line="NTP=ca.pool.ntp.org"
+# The list and its order: group_vars/all/time.yml. timesyncd tries the servers
+# of NTP= in turn until one answers.
+- name: set ntp servers
+  lineinfile: dest=/etc/systemd/timesyncd.conf regexp="^NTP=" line="NTP={{ ntp_servers | join(' ') }}"
   notify:
     - restart timesyncd
+  tags: ntp
 
-- name: set ntp primary
+# timesyncd uses FallbackNTP= only when NTP= is empty, so this line is not a
+# second source. The second source is the next server of NTP=.
+- name: set ntp fallback
   lineinfile: dest=/etc/systemd/timesyncd.conf regexp="^FallbackNTP=" line="FallbackNTP=ca.pool.ntp.org"
   notify:
     - restart timesyncd
+  tags: ntp
 
 - name: enable softdog driver
   lineinfile: dest=/etc/default/watchdog regexp=^watchdog_module line='watchdog_module="iTCO_wdt"'

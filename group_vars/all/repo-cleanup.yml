@@ -9,9 +9,6 @@
 #       the KDE workstations (cicws23, dnpws16-25) depend on these and are
 #       provisioned outside this repo
 #   dropbox.list                     custom
-#   oem-somerville-wooper-meta.list  dnpws29 is a Dell Pro Tower Plus with the
-#                                    oem-somerville meta packages installed;
-#                                    dropping it freezes hardware enablement
 #   kelebek333-ubuntu-nvidia-legacy  cicws23 has a Fermi GF106 that modern
 #                                    drivers no longer support
 stale_repo_files:

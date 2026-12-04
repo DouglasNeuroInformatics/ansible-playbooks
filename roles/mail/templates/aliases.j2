@@ -1,0 +1,17 @@
+# Managed by Ansible (roles/mail). See man 5 aliases.
+#
+# All system mail goes to root, and root goes to the administrator.
+#
+# On a send-only host, postfix also sends the mail of each other account that
+# is not a lab user to root (/etc/postfix/aliases-system). The relay host does
+# not have that table, so the names that services use are also here.
+#
+# A lab user is here only if the administrator gave the user an address in
+# mail_user_forwards (group_vars/all/mail.yml). A line here has priority over
+# the ~/.forward file of the user.
+postmaster: root
+logcheck: root
+root: gdevenyi@gmail.com
+{% for name, address in mail_user_forwards | dictsort %}
+{{ name }}: {{ address }}
+{% endfor %}

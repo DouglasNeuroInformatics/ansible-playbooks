@@ -37,3 +37,8 @@ Dec  2 03:11:02 server1 sshd[4411]: Disconnected from authenticating user root 1
 2026-12-03T09:02:05.100000-05:00 server1 postfix/smtp[4411]: 0123456789B: replace: header Subject: status report: Subject: something else
 2026-12-03T09:02:05.100000-05:00 server1 postfix/smtp[4411]: 0123456789B: replace: header From: root@server1.douglas.rtss.qc.ca: From: Someone <someone@example.org>
 2026-12-03T09:02:05.100000-05:00 server1 postfix/cleanup[4411]: 0123456789B: reject: header Subject: test from local; from=<root@server1.douglas.rtss.qc.ca>: 5.7.1 message content rejected
+2026-12-04T05:02:41.100000-05:00 server1 postfix/local[7608]: 0123456789C: passing <labuser@server1.douglas.rtss.qc.ca> to transport=error
+2026-12-04T05:02:41.100000-05:00 server1 postfix/discard[7627]: 0123456789C: to=<labuser@server1.douglas.rtss.qc.ca>, orig_to=<labuser>, relay=none, delay=0.01, delays=0.01/0/0/0, dsn=2.0.0, status=sent (some other reason)
+2026-12-04T05:02:41.100000-05:00 server1 postfix/discard[7627]: 0123456789C: to=<someone@example.org>, relay=none, delay=0.01, delays=0.01/0/0/0, dsn=2.0.0, status=sent (no-forward-file)
+2026-12-04T05:02:41.100000-05:00 server1 postfix/local[834]: warning: file /home/cic/labuser/.forward is world writable
+2026-12-04T05:02:41.100000-05:00 server1 postfix/local[834]: 0123456789C: to=<labuser@server1.douglas.rtss.qc.ca>, orig_to=<labuser>, relay=local, delay=0.01, delays=0.01/0/0/0, dsn=5.7.1, status=bounced (mail to command is restricted) extra

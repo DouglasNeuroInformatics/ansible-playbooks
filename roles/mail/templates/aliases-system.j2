@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+#
+# postfix regexp table. alias_maps in main.cf reads it as the second part of
+# "pipemap:{unix:passwd.byname, regexp:<this file>}": postfix first looks for
+# the local name in the accounts of the host (the local files and NIS), and
+# this table then gets the passwd line of that account, not the name.
+#
+# The rule sends the mail of each account that is not a lab user to root: the
+# system accounts and localadmin. A lab user is an account with its home
+# directory in {{ mail_user_home }}. The rule gives a lab user no alias, so
+# postfix reads the ~/.forward file of that user.
+#
+# A name that is not an account does not come here. luser_relay in main.cf
+# sends it to root.
+#
+# The result is a constant. postfix does not permit $1 in a table that
+# alias_maps reads.
+!/^[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:{{ mail_user_home | regex_escape | replace('/', '\\/') }}\//    root

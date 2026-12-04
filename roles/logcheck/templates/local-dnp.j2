@@ -35,6 +35,15 @@
 # "rcpt=0/1" is a command that the relay refused: that line stays.
 {{ p }}postfix/smtpd\[[0-9]+\]: disconnect from [^ ]+\[[0-9a-f.:]+\]( [a-z]+=[0-9]+)+ commands=[0-9]+$
 
+# A lab user who has no forward address: postfix discards the message (the
+# mail role, group_vars/all/mail.yml) and writes these two lines for it, for
+# example each time a cron job of the user makes output. The rules name the
+# transport "discard" and the reason "no-forward-file", so a message that goes
+# to a different transport, or that a different rule discards, stays in the
+# mail. A warning about a ~/.forward file also stays.
+{{ p }}postfix/local\[[0-9]+\]: [[:alnum:]]+: passing <[^<>@ ]+@[a-z0-9-]+\.{{ d }}> to transport=discard$
+{{ p }}postfix/discard\[[0-9]+\]: [[:alnum:]]+: to=<[^<>@ ]+@[a-z0-9-]+\.{{ d }}>,( orig_to=<[^<> ]+>,)? relay=none, delay=[0-9.]+, delays=[0-9./]+, dsn=2\.0\.0, status=sent \(no-forward-file\)$
+
 ## cron
 #
 # The package rule does not match the form that PAM writes from Ubuntu 22.04.

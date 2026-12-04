@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+#
+# postfix regexp table. mailbox_transport_maps in main.cf reads it as the
+# second part of "pipemap:{unix:passwd.byname, regexp:<this file>}", so this
+# table gets the passwd line of the account, not the name.
+#
+# postfix comes here only for a lab user (home directory in
+# {{ mail_user_home }}) who has no alias in /etc/aliases and no address in a
+# ~/.forward file. The message would go to /var/mail/<user> on this host,
+# where no person reads it. This rule gives it to the discard service. The
+# text after "discard:" is what the log shows for the message.
+/^[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:{{ mail_user_home | regex_escape | replace('/', '\\/') }}\//    discard:no-forward-file

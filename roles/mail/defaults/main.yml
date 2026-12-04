@@ -18,3 +18,9 @@ mail_unattended_upgrades_dropin: true
 # changed its scripts to call /usr/sbin/sendmail, or if the files that the
 # check found are not in use.
 mail_ignore_msmtp_use: false
+
+# The forward addresses that the administrator gives to lab users, as
+# <user name>: <address>. The list is in the vault
+# (group_vars/all/vault_mail.yml), because this repository is public. See
+# group_vars/all/mail.yml.
+mail_user_forwards: "{{ vault_mail_user_forwards | default({}) }}"

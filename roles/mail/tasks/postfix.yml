@@ -1,4 +1,21 @@
 ---
+# A line in /etc/aliases that postfix cannot read stops the mail of root on
+# the host, so the list is checked first, before the role changes a file. The
+# loop is on the names, so that the output does not show an address: the list
+# is in the vault.
+- name: Check the forward addresses of the lab users
+  ansible.builtin.assert:
+    that:
+      - item is match('^[a-z0-9][a-z0-9_.-]*$')
+      - item not in ['root', 'postmaster', 'logcheck']
+      - mail_user_forwards[item] is string
+      - mail_user_forwards[item] is match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$')
+    quiet: true
+    fail_msg: >-
+      mail_user_forwards: the entry for {{ item }} must be a user name (not
+      root, postmaster or logcheck) with one mail address.
+  loop: "{{ mail_user_forwards | list }}"
+
 - ansible.builtin.import_tasks: msmtp-check.yml
 
 # The package steps below need the apt lock. If another process holds it, they
@@ -68,6 +85,27 @@
     group: root
     mode: '0755'
 
+# The two tables come before main.cf, which names them. On a host that
+# already has postfix, a postfix program that starts between the two steps
+# reads the new main.cf and must find the tables.
+- name: Send the mail of each account that is not a lab user to root
+  ansible.builtin.template:
+    src: aliases-system.j2
+    dest: /etc/postfix/aliases-system
+    owner: root
+    group: root
+    mode: '0644'
+  when: not (mail_is_hub | bool)
+
+- name: Discard the mail of a lab user who has no forward address
+  ansible.builtin.template:
+    src: mailbox-discard.j2
+    dest: /etc/postfix/mailbox-discard
+    owner: root
+    group: root
+    mode: '0644'
+  when: not (mail_is_hub | bool)
+
 - name: Write the postfix configuration
   ansible.builtin.template:
     src: "{{ 'main.cf.hub.j2' if mail_is_hub | bool else 'main.cf.client.j2' }}"
@@ -76,15 +114,6 @@
     group: root
     mode: '0644'
     backup: true
-
-- name: Send each local name that has no alias to root
-  ansible.builtin.copy:
-    src: aliases-catchall
-    dest: /etc/postfix/aliases-catchall
-    owner: root
-    group: root
-    mode: '0644'
-  when: not (mail_is_hub | bool)
 
 - name: Give each sender address the full host name
   ansible.builtin.template:
@@ -113,8 +142,8 @@
     mode: '0644'
 
 - name: Write the aliases
-  ansible.builtin.copy:
-    src: aliases
+  ansible.builtin.template:
+    src: aliases.j2
     dest: /etc/aliases
     owner: root
     group: root
@@ -200,7 +229,7 @@
 # with the process, so each run repairs that condition.
 #
 # A restart and not a reload: postfix reads inet_interfaces only when it
-# starts. Mail in the queue stays there. The two regexp tables need no
+# starts. Mail in the queue stays there. The regexp tables need no
 # restart; the postfix programs read them again within some minutes.
 - name: Restart postfix if its configuration is newer than the process
   ansible.builtin.service:
@@ -211,3 +240,11 @@
     - mail_postfix_config.stat.exists
     - mail_postfix_pid.stat.exists
     - mail_postfix_config.stat.mtime > mail_postfix_pid.stat.mtime
+
+# main.cf named this table before the lab users got their own rules. It goes
+# after the restart, so that no postfix program still looks for it.
+- name: Remove the table that sent each name with no alias to root
+  ansible.builtin.file:
+    path: /etc/postfix/aliases-catchall
+    state: absent
+  when: not (mail_is_hub | bool)

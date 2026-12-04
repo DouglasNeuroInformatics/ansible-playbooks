@@ -48,8 +48,9 @@
 # <user>@<host>.douglas.rtss.qc.ca: postfix makes it from the user that sent
 # the mail and from myorigin, which is what we want for bounces and SPF.
 #
-# Recipients are unchanged -- everything still goes to root and is expanded by
-# roles/mail/files/aliases.
+# Recipients: the mail of root and of the system accounts goes to the
+# administrator (roles/mail/templates/aliases.j2). The mail of a lab user is a
+# different case; see mail_user_home below.
 mail_domain: douglas.rtss.qc.ca
 
 # nodename is uname -n. Split on the first dot so a host that already carries
@@ -91,3 +92,34 @@ mail_relayhost: "{{ vault_mail_relayhost }}"
 # configuration.
 mail_hub_host: cicvmhost01
 mail_fallback_relay: "{{ mail_hub_host }}.{{ mail_domain }}"
+
+# Mail for a lab user, for example the output of a cron job that the user
+# owns. A lab user is an account with its home directory in this directory.
+#
+# Such mail does not go to root. postfix on the host sends it to one of these,
+# in this order:
+#
+#   1. The address that the administrator gave the user in
+#      vault_mail_user_forwards (group_vars/all/vault_mail.yml):
+#
+#          vault_mail_user_forwards:
+#            <user name>: <address>
+#
+#      Edit the vault file, then run the play with "--tags mail".
+#   2. The address in the file .forward in the home directory of the user.
+#      The user makes the file, and no administrator is necessary:
+#
+#          echo name@example.org > ~/.forward
+#
+#      The home directories are shared, so one file applies on all hosts. The
+#      file can name mail addresses only, not a command and not a file. A
+#      file that a user made before this rule existed applies also.
+#   3. Nowhere: postfix discards the message, and the log shows
+#      "status=sent (no-forward-file)". Before this, msmtp and then postfix
+#      sent all such mail to root, so the administrator got the cron output of
+#      each user.
+#
+# The servers that have no NIS accounts have their users in /home. Those users
+# are not lab users for this rule, and their mail goes to root. The relay host
+# has its own configuration and does not have this rule.
+mail_user_home: /home/cic

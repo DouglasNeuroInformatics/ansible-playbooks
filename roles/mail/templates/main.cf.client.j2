@@ -13,11 +13,40 @@ compatibility_level = {{ '3.6' if ansible_facts['distribution_version'] is versi
 myhostname = {{ mail_host }}
 myorigin = $myhostname
 
-# Local names stay local, so that /etc/aliases applies to them. root goes to
-# the administrator there. All other mail goes to the relay.
+# Local names stay local, so that postfix decides here who gets their mail.
+# All other mail goes to the relay. Mail for a local name goes, in this order:
+#
+#   1. A name in /etc/aliases: to the address there. root goes to the
+#      administrator. A lab user is there only if the administrator gave the
+#      user an address in mail_user_forwards.
+#   2. An account that is not a lab user (a system account, localadmin): to
+#      root. See /etc/postfix/aliases-system.
+#   3. A lab user with a ~/.forward file: to the addresses in that file.
+#   4. A lab user with no ~/.forward file: nowhere. postfix discards the
+#      message. See /etc/postfix/mailbox-discard.
+#   5. A name that is not an account: to root (luser_relay).
+#
+# A lab user is an account with its home directory in {{ mail_user_home }}.
 mydestination = $myhostname, localhost.{{ mail_domain }}, localhost
-alias_maps = hash:/etc/aliases, regexp:/etc/postfix/aliases-catchall
+alias_maps = hash:/etc/aliases, pipemap:{unix:passwd.byname, regexp:/etc/postfix/aliases-system}
 alias_database = hash:/etc/aliases
+mailbox_transport_maps = pipemap:{unix:passwd.byname, regexp:/etc/postfix/mailbox-discard}
+luser_relay = root
+# Each local name has a destination in the list above, so postfix must not
+# refuse a name that is not an account.
+local_recipient_maps =
+
+# A ~/.forward file can name mail addresses only: not a command and not a
+# file. Mail for a lab user can arrive on a server where that user has no
+# login, and a command would run there with the rights of that user.
+allow_mail_to_commands = alias
+allow_mail_to_files = alias
+
+# The home directories come from NFS. If the home of a lab user is not there
+# when a message arrives, postfix keeps the message and tries again later.
+# Without this setting, postfix finds no ~/.forward file and discards the
+# message.
+require_home_directory = yes
 
 # The RTSS relay accepts only a From: address of the form
 # <name>@<host>.{{ mail_domain }}. myorigin above gives that form to an address

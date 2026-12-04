@@ -75,3 +75,8 @@ Dec  3 08:42:06 relay1 postfix/smtp[7508]: 0123456789A: replace: header From: la
 2026-12-03T09:02:05.100000-05:00 server1 postfix/smtp[4411]: 0123456789B: replace: header From: "server1.douglas.rtss.qc.ca" <logcheck@server1.douglas.rtss.q: From: "server1 logcheck" <logcheck@server1.douglas.rtss.qc.ca>
 2026-12-03T06:25:05.100000-05:00 server1 postfix/cleanup[4411]: 0123456789B: replace: header From: root (Cron Daemon) from local; from=<root@server1.douglas.rtss.qc.ca>: From: cron@server1.douglas.rtss.qc.ca
 2026-12-03T07:35:05.100000-05:00 server1 postfix/cleanup[4411]: 0123456789B: replace: header From: Anacron <root> from local; from=<root@server1.douglas.rtss.qc.ca>: From: anacron@server1.douglas.rtss.qc.ca
+2026-12-04T05:02:41.100000-05:00 server1 postfix/local[7608]: 0123456789C: passing <labuser@server1.douglas.rtss.qc.ca> to transport=discard
+2026-12-04T05:02:41.100000-05:00 server1 postfix/discard[7627]: 0123456789C: to=<labuser@server1.douglas.rtss.qc.ca>, orig_to=<labuser>, relay=none, delay=0.01, delays=0.01/0/0/0, dsn=2.0.0, status=sent (no-forward-file)
+2026-12-04T05:02:41.100000-05:00 server1 postfix/discard[7627]: 0123456789D: to=<labuser+tag@server1.douglas.rtss.qc.ca>, relay=none, delay=12, delays=11/0.5/0/0.5, dsn=2.0.0, status=sent (no-forward-file)
+Dec  4 05:02:41 server2 postfix/local[7608]: 0123456789E: passing <labuser@server2.douglas.rtss.qc.ca> to transport=discard
+Dec  4 05:02:41 server2 postfix/discard[7627]: 0123456789E: to=<labuser@server2.douglas.rtss.qc.ca>, orig_to=<labuser>, relay=none, delay=0.01, delays=0.01/0/0/0, dsn=2.0.0, status=sent (no-forward-file)

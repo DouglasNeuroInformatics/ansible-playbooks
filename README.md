@@ -73,7 +73,8 @@ host that has a BMC has the device `/dev/ipmi0`; a host that does not have it
 gets nothing from the role. The role installs `ipmitool` and gives the BMC the
 lab configuration from the host, so it needs no network path to the BMC:
 
-- One administrator account, `ADMIN`. Each other user slot is closed.
+- One administrator account, `ADMIN`. Each other user slot is closed, where
+  the firmware permits it.
 - The password of `ADMIN`, if `vault_ipmi_admin_password` has a value.
 - IPMI 1.5 sessions with MD5 authentication only, and IPMI 2.0 sessions with
   cipher suite 3 only (SHA-1 with AES-128), which is the strongest suite of

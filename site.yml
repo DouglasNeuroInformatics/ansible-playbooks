@@ -20,3 +20,4 @@
     - mambaorg.micromamba
     - {role: mail, tags: mail, mail_unattended_upgrades_dropin: false}
     - common
+    - {role: ipmi, tags: ipmi}

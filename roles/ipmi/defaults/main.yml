@@ -1,0 +1,40 @@
+---
+# The BMC settings that the role makes. tasks/configure.yml and
+# files/ipmi-apply.sh give the reasons.
+
+# The hosts whose BMC is connected to the management network. The BMC of each
+# other host gets no IPMI sessions on the LAN, no serial-over-LAN and no
+# address. group_vars/all/ipmi.yml has the list.
+ipmi_lan_hosts: []
+
+# The netmask of a BMC that is on the management network. The role does not
+# set the address and the gateway: it keeps those that the BMC has, so that
+# this repository does not need them.
+ipmi_netmask: 255.255.255.0
+
+# The hosts whose BMC keeps its network port setting. The BMC of each other
+# host uses only its own management port, never a port of the host.
+ipmi_keep_port_hosts: []
+
+# What the BMC does with the host when the mains power comes back.
+ipmi_power_policy: always-on
+
+# The one administrator account of the BMC. Each other user slot is closed.
+ipmi_admin_id: 2
+ipmi_admin_name: ADMIN
+
+# The password of the administrator account, 12 to 16 characters from
+# A-Z a-z 0-9 . _ % + = : , @ / - (the oldest BMC firmware here accepts no more
+# than 16). Put it in group_vars/all/vault_ipmi.yml as
+# vault_ipmi_admin_password. If it is empty, the role does not examine or
+# change the password.
+ipmi_admin_password: "{{ vault_ipmi_admin_password | default('') }}"
+
+# The role keeps a copy of each BMC event log in this directory of the control
+# host. A file name has the date and a hash of the contents, so a run never
+# writes on top of an older copy.
+ipmi_sel_dir: "{{ playbook_dir }}/logs/ipmi-sel"
+
+# The role clears an event log that is fuller than this, after it has the copy.
+# A full log records no new events.
+ipmi_sel_clear_percent: 80

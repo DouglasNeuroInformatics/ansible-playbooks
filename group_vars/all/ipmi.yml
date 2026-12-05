@@ -1,0 +1,26 @@
+---
+# The site data of the ipmi role. roles/ipmi/defaults/main.yml has the other
+# settings and their reasons.
+
+# The hosts whose BMC is connected to the management network. Add a host here
+# when you connect its BMC; before that, the role keeps its BMC off the LAN.
+ipmi_lan_hosts:
+  - ciccs07
+  - ciccs08
+  - ciccs09
+  - ciccs10
+  - cicus03
+  - cicss05
+  - cicss06
+
+# The role does not change the network port setting of the BMC of these hosts.
+# Remove a host from this list when its BMC has a cable in its own management
+# port.
+ipmi_keep_port_hosts:
+  - cicus03
+  - cicss05
+  - cicss06
+
+# The password of the BMC administrator account comes from
+# vault_ipmi_admin_password in group_vars/all/vault_ipmi.yml. Make that file
+# with "ansible-vault create".

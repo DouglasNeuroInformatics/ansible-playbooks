@@ -207,41 +207,69 @@ if [ -n "$(r_auth OEM)" ]; then
   soft=false
 fi
 
-# IPMI 2.0 sessions: permit only suite 3 (SHA-1 with AES-128), which is the
-# strongest suite of firmware that offers no suite above 14. The other suites
-# of that firmware have no encryption, a weaker integrity check or RC4.
-# Suite 17 (SHA-256 with AES-128) is stronger, but see below.
-# The privilege string has one letter for each suite: "a" permits the suite
-# up to the administrator level, "X" does not permit it.
+# IPMI 2.0 sessions: permit one suite only. For firmware that offers no suite
+# above 14 that is suite 3 (SHA-1 with AES-128), the strongest that it has:
+# its other suites have no encryption, a weaker integrity check or RC4. For
+# firmware that offers suite 17 (SHA-256 with AES-128), see below.
+# The privilege string has 15 letters: "a" permits a suite up to the
+# administrator level, "X" does not permit it.
 r_cipher_privs() { lanp | field "Cipher Suite Priv Max"; }
+set_cipher_privs() { ipmi lan set "$ch" cipher_privs "$want_privs"; }
+# one_letter <position>: 15 letters, "a" at the position (0 to 14), "X" at the others.
+one_letter() {
+  local i=0 s=""
+  while [ $i -lt 15 ]; do
+    if [ "$i" -eq "$1" ]; then s="${s}a"; else s="${s}X"; fi
+    i=$((i + 1))
+  done
+  echo "$s"
+}
 offered=$(lanp | field "RMCP+ Cipher Suites" | tr ',' ' ')
 cur_privs=$(r_cipher_privs)
 if [ -z "$offered" ] || [ "${#cur_privs}" -ne 15 ]; then
   note "cipher suites: this firmware does not show a suite list and a 15-letter privilege string; not changed"
 else
-  # The string has 15 letters, for the suites 0 to 14: the suite number is the
-  # position. Firmware that offers a suite above 14 cannot use the string in
-  # that way, and the specification does not say which letter is for which
-  # suite there. This script does not make a guess that can lock out the
-  # administrator or permit a weak suite.
   above_14=false
+  count=0
+  pos17=""
   for s in $offered; do
     if [ "$s" -gt 14 ]; then above_14=true; fi
+    if [ "$s" -eq 17 ]; then pos17=$count; fi
+    count=$((count + 1))
   done
   pos=""
   case " $offered " in *" 3 "*) pos=3 ;; esac
   if $above_14; then
-    note "cipher suites: the firmware offers '$offered' and shows '$cur_privs'. With a suite above 14 the meaning of the letters is not known; not changed. Find it with a session test from the network, then extend this script."
+    # Firmware that offers a suite above 14 cannot use the 15 letters by suite
+    # number. The IPMI specification does not decide the order of the letters,
+    # and firmware differs. Supermicro X13 firmware shows one letter for each
+    # suite of its list, in the order of the list, and "X" after them. The
+    # script goes on only if the string has that form. It then permits only
+    # suite 17, with the letter at the position of suite 17 in the list.
+    # No session test from the network proved that order. If the firmware
+    # reads the letters by suite number after all, that letter is for a suite
+    # that it does not offer: the change then permits no suite at all, and it
+    # cannot permit a weak one. The script makes sure of that before a change.
+    want_privs=""
+    if [ -n "$pos17" ] && [ "$pos17" -lt 15 ]; then want_privs=$(one_letter "$pos17"); fi
+    list_form=$(printf '%s\n' "$cur_privs" | awk -v n="$count" '{ print (n <= 15 && substr($0, 1, n) !~ /X/ && substr($0, n + 1) !~ /[^X]/) ? "yes" : "no" }')
+    if [ -z "$want_privs" ]; then
+      note "cipher suites: the firmware offers '$offered': a suite above 14, but suite 17 is not one of its first 15 suites; not changed"
+    elif [ "$cur_privs" = "$want_privs" ]; then
+      :
+    elif case " $offered " in *" $pos17 "*) true ;; *) false ;; esac; then
+      note "cipher suites: the firmware offers '$offered' and shows '$cur_privs'. Suite 17 is at position $pos17 of the list (the first position is 0), and the firmware also offers suite $pos17. If the letters are in the order of the suite numbers, a change permits suite $pos17; not changed."
+    elif [ "$list_form" != yes ]; then
+      note "cipher suites: the firmware offers '$offered' and shows '$cur_privs'. That is not one letter for each suite of the list and then 'X', so the order of the letters is not known; not changed."
+    else
+      raw_privs=$(ipmi raw 0x0c 0x02 "$ch" 0x18 0x00 0x00 | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')
+      ensure "cipher suites (only suite 17 permitted; the firmware offers '$offered'; privilege bytes before: '$raw_privs')" "$want_privs" r_cipher_privs set_cipher_privs
+    fi
   elif [ -z "$pos" ]; then
     note "cipher suites: the firmware offers '$offered', which does not have suite 3; not changed"
   else
-    want_privs=""
-    i=0
-    while [ $i -lt 15 ]; do
-      if [ "$i" -eq "$pos" ]; then want_privs="${want_privs}a"; else want_privs="${want_privs}X"; fi
-      i=$((i + 1))
-    done
-    set_cipher_privs() { ipmi lan set "$ch" cipher_privs "$want_privs"; }
+    # The suite number is the position of the letter.
+    want_privs=$(one_letter "$pos")
     ensure "cipher suites (only suite 3 permitted)" "$want_privs" r_cipher_privs set_cipher_privs
   fi
 fi

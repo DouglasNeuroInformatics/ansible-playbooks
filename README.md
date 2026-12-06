@@ -77,8 +77,10 @@ lab configuration from the host, so it needs no network path to the BMC:
   the firmware permits it.
 - The password of `ADMIN`, if `vault_ipmi_admin_password` has a value.
 - IPMI 1.5 sessions with MD5 authentication only, and IPMI 2.0 sessions with
-  cipher suite 3 only (SHA-1 with AES-128), which is the strongest suite of
-  the firmware here that is on the network.
+  one cipher suite only: suite 17 (SHA-256 with AES-128) on firmware that
+  offers it, and suite 3 (SHA-1 with AES-128) on the other firmware. If the
+  role cannot tell which letter of the privilege string is for suite 17, it
+  changes nothing and shows a note.
 - A BMC in `ipmi_lan_hosts` (`group_vars/all/ipmi.yml`) stays on the management
   network, with encryption for serial-over-LAN. Each other BMC gets no IPMI
   sessions on the LAN, no serial-over-LAN and no address.

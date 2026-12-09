@@ -1,0 +1,50 @@
+---
+# SSH server configuration for hosts in inventory-servers.
+#
+# Policies live in group_vars/all/server_ssh.yml, keyed by inventory host name.
+# A host with no entry gets empty defaults: no sshd_config.d drop-in, no PAM
+# hook, and no user@.service drop-in. That leaves hosts without sshd Include
+# support (such as Ubuntu 18.04 cicvmhost01) untouched.
+
+- name: Resolve this host's server SSH configuration
+  ansible.builtin.set_fact:
+    server_ssh_host_config: "{{ server_ssh[inventory_hostname] | default({}) }}"
+
+- name: Validate server SSH host configuration shape and keys
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config is mapping
+      - (server_ssh_host_config.keys() | list | difference(_allowed_keys)) | length == 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}] must be a mapping using only keys
+      from {{ _allowed_keys | join(', ') }}.
+  vars:
+    _allowed_keys:
+      - sftp_jails
+      - block_vscode
+      - block_user_managers
+      - session_min_uid
+
+- name: Validate optional session_min_uid type
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.session_min_uid is integer
+      - server_ssh_host_config.session_min_uid is not boolean
+      - server_ssh_host_config.session_min_uid >= 1
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].session_min_uid must be an integer >= 1
+      so root is never affected.
+  when: server_ssh_host_config.session_min_uid is defined
+
+- name: Extract server SSH settings for this host
+  ansible.builtin.set_fact:
+    server_ssh_sftp_jails: "{{ server_ssh_host_config.sftp_jails | default([]) }}"
+    server_ssh_block_vscode: "{{ server_ssh_host_config.block_vscode | default(false) | bool }}"
+    server_ssh_block_user_managers: "{{ server_ssh_host_config.block_user_managers | default(false) | bool }}"
+    server_ssh_session_min_uid: "{{ server_ssh_host_config.session_min_uid | default(server_ssh_default_session_min_uid) | int }}"
+
+- name: Manage SFTP-only chroot drop-in
+  ansible.builtin.import_tasks: sftp-jails.yml
+
+- name: Manage SSH session hardening
+  ansible.builtin.import_tasks: session-hardening.yml

@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# SFTP-only chroot rules for {{ inventory_hostname }}, managed by the server-ssh role.
+{% for jail in server_ssh_sftp_jails %}
+
+{% if jail.comment is defined and jail.comment | length > 0 -%}
+# {{ jail.comment }}
+{% endif -%}
+Match {{ jail.match_type }} {{ jail.match }}
+ForceCommand internal-sftp
+PasswordAuthentication {{ 'yes' if jail.password_auth else 'no' }}
+ChrootDirectory {{ jail.chroot }}
+PermitTunnel no
+AllowAgentForwarding no
+AllowTcpForwarding no
+X11Forwarding no
+{% endfor -%}

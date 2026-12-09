@@ -1,0 +1,15 @@
+---
+# Per-host server SSH configuration map; set in group_vars/all/server_ssh.yml.
+# Empty by default so the role is safe to include on any host.
+server_ssh: {}
+
+server_ssh_default_session_min_uid: 1001
+
+# File path for the SFTP-only chroot Match blocks. Named 00- so these blocks
+# evaluate before any later sshd_config.d policies (first-match-wins).
+server_ssh_sftp_jails_file: /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf
+
+server_ssh_pam_vscode_script: /usr/local/bin/pam_block_vscode.sh
+server_ssh_empty_vscode_dir: /var/empty_vscode
+server_ssh_user_manager_dropin_dir: /etc/systemd/system/user@.service.d
+server_ssh_user_manager_dropin_file: /etc/systemd/system/user@.service.d/90-block-user-managers.conf

@@ -1,0 +1,40 @@
+#!/bin/bash
+# {{ ansible_managed }}
+#
+# Block VS Code Server from starting on this host for normal users by
+# bind-mounting an empty read-only directory over ~/.vscode-server on SSH
+# login and unmounting it on logout.
+
+# Ensure the empty source directory exists
+mkdir -p {{ server_ssh_empty_vscode_dir }}
+
+# PAM passes the username via the $PAM_USER environment variable
+USER_DIR=$(getent passwd "$PAM_USER" | cut -d: -f6)
+TARGET_DIR="$USER_DIR/.vscode-server"
+
+# Only apply to accounts with UID >= {{ server_ssh_session_min_uid }} (root and localadmin stay exempt)
+USER_UID=$(id -u "$PAM_USER")
+if [ "$USER_UID" -lt {{ server_ssh_session_min_uid }} ]; then
+    exit 0
+fi
+
+if [ "$PAM_TYPE" = "open_session" ]; then
+    # Create the directory on the NFS share if it doesn't exist
+    if [ ! -d "$TARGET_DIR" ]; then
+        mkdir -p "$TARGET_DIR"
+        chown "$PAM_USER" "$TARGET_DIR"
+    fi
+
+    # Check if already mounted to avoid stacking mounts
+    if ! mountpoint -q "$TARGET_DIR"; then
+        mount --bind -o ro {{ server_ssh_empty_vscode_dir }} "$TARGET_DIR"
+    fi
+
+elif [ "$PAM_TYPE" = "close_session" ]; then
+    # Unmount when the user logs out
+    if mountpoint -q "$TARGET_DIR"; then
+        umount -l "$TARGET_DIR"
+    fi
+fi
+
+exit 0

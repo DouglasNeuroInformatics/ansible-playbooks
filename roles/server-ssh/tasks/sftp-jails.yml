@@ -1,0 +1,94 @@
+---
+# SFTP-only chroot Match blocks in /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf.
+
+- name: Validate sftp_jails list
+  ansible.builtin.assert:
+    that:
+      - server_ssh_sftp_jails is sequence
+      - server_ssh_sftp_jails is not string
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].sftp_jails must be a list.
+
+- name: Validate each sftp_jails entry
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - (item.keys() | list | difference(_allowed_jail_keys)) | length == 0
+      - item.match_type is defined and item.match_type in ['User', 'Group']
+      - item.match is defined and item.match is string and (item.match | length > 0)
+      - item.chroot is defined and item.chroot is string and item.chroot.startswith('/')
+      - item.password_auth is defined and item.password_auth is boolean
+    fail_msg: >-
+      Invalid sftp_jails entry on {{ inventory_hostname }}: {{ item }}.
+      Each entry requires match_type (User or Group), match, chroot (absolute
+      path), and password_auth (boolean), with optional comment.
+  vars:
+    _allowed_jail_keys:
+      - match_type
+      - match
+      - chroot
+      - password_auth
+      - comment
+  loop: "{{ server_ssh_sftp_jails }}"
+
+- name: Confirm accounts and groups named in sftp_jails exist
+  ansible.builtin.command:
+    argv:
+      - getent
+      - "{{ 'passwd' if item.match_type == 'User' else 'group' }}"
+      - "{{ item.match }}"
+  loop: "{{ server_ssh_sftp_jails }}"
+  changed_when: false
+  check_mode: false
+  when: server_ssh_sftp_jails | length > 0
+
+- name: Ensure sshd_config.d exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: server_ssh_sftp_jails | length > 0
+
+- name: Check whether sshd_config includes sshd_config.d
+  ansible.builtin.command: >
+    grep -Eq '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf'
+    /etc/ssh/sshd_config
+  register: server_ssh_sshd_include_check
+  changed_when: false
+  failed_when: server_ssh_sshd_include_check.rc not in [0, 1]
+  check_mode: false
+  when: server_ssh_sftp_jails | length > 0
+
+- name: Add Include for sshd_config.d if missing
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    insertafter: BOF
+    line: "Include /etc/ssh/sshd_config.d/*.conf"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/sshd -t -f %s
+  when:
+    - server_ssh_sftp_jails | length > 0
+    - server_ssh_sshd_include_check.rc == 1
+  notify: server-ssh validate and reload ssh
+
+- name: Install SFTP-only chroot sshd drop-in
+  ansible.builtin.template:
+    src: 00-custom_groups_and_users.conf.j2
+    dest: "{{ server_ssh_sftp_jails_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/sshd -t -f %s
+  when: server_ssh_sftp_jails | length > 0
+  notify: server-ssh validate and reload ssh
+
+- name: Remove SFTP-only chroot sshd drop-in when none are configured
+  ansible.builtin.file:
+    path: "{{ server_ssh_sftp_jails_file }}"
+    state: absent
+  when: server_ssh_sftp_jails | length == 0
+  notify: server-ssh validate and reload ssh

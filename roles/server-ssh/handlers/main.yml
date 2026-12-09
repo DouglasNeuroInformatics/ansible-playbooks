@@ -1,0 +1,15 @@
+---
+- name: server-ssh validate sshd configuration
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  listen: server-ssh validate and reload ssh
+
+- name: server-ssh reload ssh
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  listen: server-ssh validate and reload ssh
+
+- name: server-ssh reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true

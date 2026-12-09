@@ -34,8 +34,10 @@ files: change them to call `/usr/sbin/sendmail`, then run the play again.
 ## Servers
 
 `servers.yml` gives the hosts in `inventory-servers` their mail setup (postfix),
-logcheck with the lab ignore rules, and the daily logwatch report. They get
-nothing else from this repository: the `common` role is for NIS and NFS clients.
+logcheck with the lab ignore rules, the daily logwatch report, and the
+per-host SSH server configuration (`server-ssh` role, tag `ssh`, configured in
+`group_vars/all/server_ssh.yml`). They get nothing else from this repository:
+the `common` role is for NIS and NFS clients.
 
 `localadmin` needs a sudo password on most servers, so give `-K`. Do a check run
 first; it changes nothing and shows each file change:

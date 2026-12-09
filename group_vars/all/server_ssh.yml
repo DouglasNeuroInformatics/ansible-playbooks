@@ -1,0 +1,89 @@
+---
+# SSH server configuration for the hosts in inventory-servers.
+#
+# Managed by the server-ssh role in servers.yml (tag: ssh). Keyed by inventory
+# host name; a host with no entry here is left alone and gets no sshd_config.d
+# drop-in (keeping hosts without Include support, such as Ubuntu 18.04
+# cicvmhost01, untouched).
+#
+# This role manages drop-ins under /etc/ssh/sshd_config.d/ and SSH session
+# hardening. It leaves the distro /etc/ssh/sshd_config (aside from ensuring the
+# Include line is present on hosts with drop-ins) and 50-cloud-init.conf alone.
+#
+# Supported keys per host:
+#
+#   sftp_jails:
+#     List of SFTP-only chroot Match blocks written to
+#     /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf. Each entry has:
+#       match_type:    User or Group
+#       match:         account name or unix group name
+#       chroot:        ChrootDirectory path (may use OpenSSH tokens like %u)
+#       password_auth: true or false
+#       comment:       optional note rendered above the Match block
+#
+#   block_vscode: true/false (default false)
+#     Install /usr/local/bin/pam_block_vscode.sh, /var/empty_vscode, and the
+#     pam_exec.so hook in /etc/pam.d/sshd to mount an empty read-only directory
+#     over ~/.vscode-server for accounts with UID >= session_min_uid.
+#
+#   block_user_managers: true/false (default false)
+#     Install /etc/systemd/system/user@.service.d/90-block-user-managers.conf
+#     so systemd skips user@<uid>.service for accounts with
+#     UID >= session_min_uid.
+#
+#   session_min_uid: integer (default 1001)
+#     UID cutoff shared by block_vscode and block_user_managers. Accounts below
+#     this UID (root, localadmin) stay exempt.
+
+server_ssh_default_session_min_uid: 1001
+
+server_ssh:
+  cicus03:
+    block_vscode: true
+    block_user_managers: true
+    sftp_jails:
+      - match_type: User
+        match: sleepserverbackup
+        chroot: /data/sleepserver
+        password_auth: true
+        comment: Restricted SFTP-only access for sleepserverbackup to allow data copy only.
+      - match_type: User
+        match: icogcabackup
+        chroot: /data/icogca
+        password_auth: false
+        comment: Restricted SFTP-only access for icogcabackup to allow data copy only.
+      - match_type: Group
+        match: data-only
+        chroot: /sftp-only
+        password_auth: true
+        comment: Data-only accounts that allow only file transfers.
+
+  cicss05:
+    sftp_jails:
+      - match_type: User
+        match: sleepserverbackup
+        chroot: /data/sleepserver
+        password_auth: true
+        comment: Restricted SFTP-only access for sleepserverbackup to allow data copy only.
+      - match_type: User
+        match: icogcabackup
+        chroot: /data/icogca
+        password_auth: false
+        comment: Restricted SFTP-only access for icogcabackup to allow data copy only.
+      - match_type: User
+        match: microscopebackup
+        chroot: /data/CIC_Microscope_Olympus_IX73
+        password_auth: false
+        comment: Restricted SFTP-only access for microscopebackup to allow data copy only.
+      - match_type: Group
+        match: sftp-only
+        chroot: /data/%u
+        password_auth: false
+        comment: >-
+          SFTP-only connections for automated users using keys; the username
+          must match the ZFS dataset name.
+      - match_type: Group
+        match: data-only
+        chroot: /data/dicom/incoming
+        password_auth: true
+        comment: Data-only accounts that allow only file transfers.

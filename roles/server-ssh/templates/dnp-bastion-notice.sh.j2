@@ -1,0 +1,28 @@
+#!/bin/sh
+# {{ ansible_managed }}
+#
+# Printed on stderr when a non-admin account attempts a direct shell, remote
+# command, or direct SFTP/SCP/rsync connection to this jump bastion instead of
+# using ProxyJump. Writing to stderr keeps SFTP/SCP/rsync output readable.
+cat >&2 <<'EOF'
+
+======================================================================
+{{ inventory_hostname }} is an SSH jump host (bastion) only.
+Direct shell login and direct file transfer to this host are disabled.
+
+Jump through {{ inventory_hostname }} to a workstation or cicss05 using ProxyJump:
+
+  ssh -J {{ inventory_hostname }} <workstation>
+  sftp -J {{ inventory_hostname }} cicss05
+
+Example ~/.ssh/config entry on your local machine:
+
+  Host cicws* dnpws* cichm01 cicss05
+      ProxyJump {{ inventory_hostname }}
+
+Documentation: {{ server_ssh_bastion_docs_url }}
+Support:       {{ server_ssh_bastion_support_email }}
+======================================================================
+
+EOF
+exit 1

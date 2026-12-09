@@ -13,6 +13,19 @@ server_ssh_sftp_jails_file: /etc/ssh/sshd_config.d/00-custom_groups_and_users.co
 # used by roles/common/tasks/ssh-access.yml).
 server_ssh_access_policy_file: /etc/ssh/sshd_config.d/50-ssh-access-policy.conf
 
+# File path for jump-only bastion Match blocks. Named 60- so 00- SFTP chroot
+# blocks evaluate first for automated backup and data-only accounts.
+server_ssh_bastion_file: /etc/ssh/sshd_config.d/60-ssh-bastion.conf
+server_ssh_bastion_notice_script: /usr/local/bin/dnp-bastion-notice
+
+server_ssh_bastion_default_domain: douglas.rtss.qc.ca
+server_ssh_bastion_default_channel_timeout: direct-tcpip=2h
+server_ssh_bastion_default_unused_connection_timeout: 5m
+server_ssh_bastion_default_client_alive_interval: 60
+server_ssh_bastion_default_client_alive_count_max: 3
+server_ssh_bastion_default_docs_url: https://docs.douglasneuroinformatics.ca
+server_ssh_bastion_default_support_email: support@douglasneuroinformatics.ca
+
 server_ssh_pam_vscode_script: /usr/local/bin/pam_block_vscode.sh
 server_ssh_empty_vscode_dir: /var/empty_vscode
 server_ssh_user_manager_dropin_dir: /etc/systemd/system/user@.service.d

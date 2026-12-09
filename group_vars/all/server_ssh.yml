@@ -34,6 +34,25 @@
 #     sshd_config includes sshd_config.d/*.conf near the top, this overrides any
 #     later PermitRootLogin line in the distro sshd_config (first-match-wins).
 #
+#   bastion:
+#     Turns the host into a jump-only SSH bastion for non-admin accounts via
+#     /etc/ssh/sshd_config.d/60-ssh-bastion.conf (evaluates after 00- SFTP
+#     jails). Non-exempt accounts get ForceCommand /usr/local/bin/dnp-bastion-notice,
+#     PermitTTY no, AllowTcpForwarding local, idle session timeouts, and
+#     PermitOpen restricted to port 22 of the resolved host list (both short
+#     names and <host>.<domain>). Keys:
+#       enabled:                   true/false
+#       exempt_groups:             unix groups keeping full shell and PermitOpen any
+#       allow_inventory_file:      path relative to playbook_dir (e.g. inventory)
+#       allow_inventory_groups:    groups expanded from allow_inventory_file
+#       allow_hosts:               additional explicit hostnames
+#       domain:                    DNS suffix appended for FQDN PermitOpen entries
+#       channel_timeout:           OpenSSH ChannelTimeout (default direct-tcpip=2h)
+#       unused_connection_timeout: OpenSSH UnusedConnectionTimeout (default 5m)
+#       client_alive_interval:     seconds between keepalive probes (default 60)
+#       client_alive_count_max:    missed probes before disconnect (default 3)
+#       docs_url / support_email:  printed in dnp-bastion-notice
+#
 #   block_vscode: true/false (default false)
 #     Install /usr/local/bin/pam_block_vscode.sh, /var/empty_vscode, and the
 #     pam_exec.so hook in /etc/pam.d/sshd to mount an empty read-only directory
@@ -52,9 +71,31 @@ server_ssh_default_session_min_uid: 1001
 
 server_ssh:
   cicus03:
+    # Public SSH jump bastion, NIS master, and NFS /home/cic server.
+    # Regular users jump through cicus03 via ProxyJump to workstations or
+    # cicss05 only; direct shells are disabled, so pam_block_vscode.sh is
+    # dropped (avoiding bind-mount churn on every ProxyJump). Keep
+    # block_user_managers because ProxyJump still opens a pam_systemd session.
     permit_root_login: prohibit-password
-    block_vscode: true
+    block_vscode: false
     block_user_managers: true
+    bastion:
+      enabled: true
+      exempt_groups:
+        - cicadministrators
+        - sudo
+      allow_inventory_file: inventory
+      allow_inventory_groups:
+        - workstations
+      allow_hosts:
+        - cicss05
+      domain: douglas.rtss.qc.ca
+      channel_timeout: direct-tcpip=2h
+      unused_connection_timeout: 5m
+      client_alive_interval: 60
+      client_alive_count_max: 3
+      docs_url: https://docs.douglasneuroinformatics.ca
+      support_email: support@douglasneuroinformatics.ca
     sftp_jails:
       - match_type: User
         match: sleepserverbackup

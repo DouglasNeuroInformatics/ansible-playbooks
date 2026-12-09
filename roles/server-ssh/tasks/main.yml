@@ -24,6 +24,7 @@
       - allow_groups
       - allow_users
       - permit_root_login
+      - bastion
       - block_vscode
       - block_user_managers
       - session_min_uid
@@ -77,12 +78,38 @@
       server_ssh[{{ inventory_hostname }}].allow_users must be a non-empty list.
   when: server_ssh_host_config.allow_users is defined
 
+- name: Validate optional bastion configuration shape
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.bastion is mapping
+      - (server_ssh_host_config.bastion.keys() | list | difference(_allowed_bastion_keys)) | length == 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].bastion must be a mapping using only
+      keys from {{ _allowed_bastion_keys | join(', ') }}.
+  vars:
+    _allowed_bastion_keys:
+      - enabled
+      - exempt_groups
+      - allow_inventory_file
+      - allow_inventory_groups
+      - allow_hosts
+      - domain
+      - channel_timeout
+      - unused_connection_timeout
+      - client_alive_interval
+      - client_alive_count_max
+      - docs_url
+      - support_email
+  when: server_ssh_host_config.bastion is defined
+
 - name: Extract server SSH settings for this host
   ansible.builtin.set_fact:
     server_ssh_sftp_jails: "{{ server_ssh_host_config.sftp_jails | default([]) }}"
     server_ssh_allow_groups: "{{ server_ssh_host_config.allow_groups | default([]) }}"
     server_ssh_allow_users: "{{ server_ssh_host_config.allow_users | default([]) }}"
     server_ssh_permit_root_login: "{{ server_ssh_host_config.permit_root_login | default('') }}"
+    server_ssh_bastion: "{{ server_ssh_host_config.bastion | default({}) }}"
+    server_ssh_bastion_enabled: "{{ (server_ssh_host_config.bastion | default({})).enabled | default(false) | bool }}"
     server_ssh_block_vscode: "{{ server_ssh_host_config.block_vscode | default(false) | bool }}"
     server_ssh_block_user_managers: "{{ server_ssh_host_config.block_user_managers | default(false) | bool }}"
     server_ssh_session_min_uid: "{{ server_ssh_host_config.session_min_uid | default(server_ssh_default_session_min_uid) | int }}"
@@ -97,7 +124,8 @@
       {{ (server_ssh_sftp_jails | length > 0)
          or (server_ssh_allow_groups | length > 0)
          or (server_ssh_allow_users | length > 0)
-         or (server_ssh_permit_root_login | length > 0) }}
+         or (server_ssh_permit_root_login | length > 0)
+         or (server_ssh_bastion_enabled | bool) }}
 
 - name: Ensure sshd_config includes sshd_config.d when drop-ins are managed
   ansible.builtin.import_tasks: sshd-include.yml
@@ -107,6 +135,9 @@
 
 - name: Manage SSH access and root login policy drop-in
   ansible.builtin.import_tasks: access-policy.yml
+
+- name: Manage SSH jump bastion policy
+  ansible.builtin.import_tasks: bastion.yml
 
 - name: Manage SSH session hardening
   ansible.builtin.import_tasks: session-hardening.yml

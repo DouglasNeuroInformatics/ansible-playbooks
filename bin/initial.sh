@@ -51,4 +51,3 @@ ANSIBLE_SSH_ARGS='-o ControlMaster=auto -o ControlPersist=60m -o PreferredAuthen
 # authenticates with the key material and needs neither -k nor -K.
 ansible-playbook  -i inventory site.yml --limit "${hostname}" --tags all,snipeit
 ansible-playbook  -i inventory update.yml --limit "${hostname}"
-ansible -b -m reboot all --limit "${hostname}"

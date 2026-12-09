@@ -1,0 +1,149 @@
+---
+# The BMC is a second computer in the server. It can switch the host off and
+# give a remote console, so its network access gets the same care as a root
+# login. These tasks give each BMC the same configuration, through /dev/ipmi0.
+#
+# files/ipmi-apply.sh reads each setting, changes only what is different, and
+# reads it again. It always runs: with --check it changes nothing and its
+# output shows what a real run changes.
+#
+# Exit code 3 of the script: it did all its work, but the BMC refused one or
+# more settings. Then the tasks for the password and the event log still run,
+# and the last task of this file stops the play for the host.
+- name: Set the BMC to the lab configuration
+  ansible.builtin.script:
+    cmd: >-
+      ipmi-apply.sh
+      {{ '--check' if ansible_check_mode else '' }}
+      --lan {{ 'on' if inventory_hostname in ipmi_lan_hosts else 'off' }}
+      {{ ('--netmask ' ~ ipmi_netmask) if inventory_hostname in ipmi_lan_hosts else '' }}
+      --lan-mode {{ 'keep' if inventory_hostname in ipmi_keep_port_hosts else 'dedicated' }}
+      --power-policy {{ ipmi_power_policy }}
+      --admin-id {{ ipmi_admin_id }}
+      --admin-name {{ ipmi_admin_name }}
+  register: ipmi_apply
+  check_mode: false
+  changed_when: "'CHANGED ' in ipmi_apply.stdout or 'WOULD CHANGE ' in ipmi_apply.stdout"
+  failed_when: ipmi_apply.rc | default(1) not in [0, 3]
+
+- name: Show what the BMC configuration changed
+  ansible.builtin.debug:
+    msg: "{{ ipmi_apply.stdout_lines }}"
+  when: ipmi_apply.stdout_lines | default([]) | length > 1
+
+# The password goes to ipmitool on standard input, as a line of commands for
+# "ipmitool exec". As an argument, each user of the host could read it in the
+# process list.
+- name: Set the password of the BMC administrator account
+  when: ipmi_admin_password | length > 0
+  block:
+    - name: Make sure that each BMC accepts the form of the password
+      ansible.builtin.assert:
+        that:
+          - ipmi_admin_password is match('^[A-Za-z0-9._%+=:,@/-]{12,16}$')
+        fail_msg: >-
+          vault_ipmi_admin_password must have 12 to 16 characters from
+          A-Z a-z 0-9 . _ % + = : , @ / -
+        quiet: true
+
+    - name: Ask the BMC if the administrator account has the password
+      ansible.builtin.command:
+        cmd: ipmitool exec /dev/stdin
+        stdin: "user test {{ ipmi_admin_id }} 16 {{ ipmi_admin_password }}"
+      register: ipmi_password_before
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Give the administrator account the password
+      ansible.builtin.command:
+        cmd: ipmitool exec /dev/stdin
+        stdin: "user set password {{ ipmi_admin_id }} {{ ipmi_admin_password }}"
+      when: "'Success' not in ipmi_password_before.stdout"
+      register: ipmi_password_set
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+    - name: Ask the BMC again after the change
+      ansible.builtin.command:
+        cmd: ipmitool exec /dev/stdin
+        stdin: "user test {{ ipmi_admin_id }} 16 {{ ipmi_admin_password }}"
+      when: ipmi_password_set is changed
+      register: ipmi_password_after
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Stop if the BMC did not take the password
+      ansible.builtin.fail:
+        msg: >-
+          The BMC of {{ inventory_hostname }} did not accept the password of
+          {{ ipmi_admin_name }}. Use "ipmitool user list" and
+          "ipmitool user set password" on the host to find the cause.
+      when:
+        - ipmi_password_set is changed
+        - "'Success' not in ipmi_password_after.stdout"
+
+# The event log of a BMC has a fixed size. When it is full, the BMC records no
+# new events. Keep a copy on the control host, then clear a log that is almost
+# full.
+- name: Read the size of the BMC event log
+  ansible.builtin.command:
+    cmd: ipmitool sel info
+  register: ipmi_sel_info
+  changed_when: false
+  check_mode: false
+
+- name: Read the BMC event log
+  ansible.builtin.command:
+    cmd: ipmitool sel elist
+  register: ipmi_sel
+  changed_when: false
+  check_mode: false
+
+- name: Keep the copy of the event log on the control host
+  when: ipmi_sel.stdout_lines | length > 0
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Make the directory for the copies
+      ansible.builtin.file:
+        path: "{{ ipmi_sel_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Write the copy of the event log
+      ansible.builtin.copy:
+        content: "{{ ipmi_sel.stdout }}\n"
+        dest: >-
+          {{ ipmi_sel_dir }}/{{ inventory_hostname }}.{{ now(utc=true, fmt='%Y-%m-%d') }}.{{
+          (ipmi_sel.stdout | hash('sha1'))[:8] }}.log
+        mode: "0600"
+      # With --diff, the full log would be on the screen.
+      diff: false
+      register: ipmi_sel_copy
+
+# Clear only if the copy has each entry that the BMC counted.
+- name: Clear a BMC event log that is almost full
+  ansible.builtin.command:
+    cmd: ipmitool sel clear
+  vars:
+    ipmi_sel_percent: "{{ ipmi_sel_info.stdout | regex_search('Percent Used\\s*:\\s*(\\d+)%', '\\1') | default([0], true) | first }}"
+    ipmi_sel_entries: "{{ ipmi_sel_info.stdout | regex_search('Entries\\s*:\\s*(\\d+)', '\\1') | default([0], true) | first }}"
+  when:
+    - ipmi_sel_percent | int > ipmi_sel_clear_percent
+    - ipmi_sel_entries | int > 0
+    - ipmi_sel.stdout_lines | length >= ipmi_sel_entries | int
+    - ipmi_sel_copy is defined
+    - ipmi_sel_copy is not failed
+    - ipmi_sel_copy is not skipped
+  changed_when: true
+
+- name: Stop if the BMC refused a setting
+  ansible.builtin.fail:
+    msg: >-
+      The BMC of {{ inventory_hostname }} refused one or more settings:
+      {{ ipmi_apply.stdout_lines | select('match', '^FAILED ') | join(' ') }}
+  when: ipmi_apply.rc | default(0) == 3

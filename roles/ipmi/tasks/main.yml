@@ -1,0 +1,26 @@
+---
+# The servers and the compute nodes have a baseboard management controller
+# (BMC). ipmitool reads and sets the BMC from the host, through /dev/ipmi0. It
+# needs no network path to the BMC and no BMC password.
+#
+# The kernel makes /dev/ipmi0 when it finds a BMC. A host with no BMC does not
+# have that device and gets nothing from this role, so the role needs no list
+# of hosts.
+- name: Look for the BMC device of the kernel
+  ansible.builtin.stat:
+    path: /dev/ipmi0
+  register: ipmi_device
+
+- name: Install ipmitool and configure the BMC
+  when: ipmi_device.stat.exists
+  block:
+    # The package also has the ipmievd service. It stays disabled.
+    - name: Install ipmitool on a host that has a BMC
+      ansible.builtin.apt:
+        name: ipmitool
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Configure the BMC
+      ansible.builtin.import_tasks: configure.yml

@@ -80,7 +80,11 @@ lab configuration from the host, so it needs no network path to the BMC:
   one cipher suite only: suite 17 (SHA-256 with AES-128) on firmware that
   offers it, and suite 3 (SHA-1 with AES-128) on the other firmware. If the
   role cannot tell which letter of the privilege string is for suite 17, it
-  changes nothing and shows a note.
+  changes nothing and shows a note. A firmware update can change the suites
+  that a BMC offers, so run the role again after an update. A client on the
+  network must use the suite that the BMC permits: in our tests, ipmitool
+  1.8.19 selected it with no `-C` option; a client that does not select it
+  needs `-C 17` or `-C 3`.
 - A BMC in `ipmi_lan_hosts` (`group_vars/all/ipmi.yml`) stays on the management
   network, with encryption for serial-over-LAN. Each other BMC gets no IPMI
   sessions on the LAN, no serial-over-LAN and no address.

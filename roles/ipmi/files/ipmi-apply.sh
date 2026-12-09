@@ -242,17 +242,28 @@ else
   if $above_14; then
     # Firmware that offers a suite above 14 cannot use the 15 letters by suite
     # number. The IPMI specification does not decide the order of the letters,
-    # and firmware differs. Supermicro X13 firmware shows one letter for each
-    # suite of its list, in the order of the list, and "X" after them. The
-    # script goes on only if the string has that form. It then permits only
-    # suite 17, with the letter at the position of suite 17 in the list.
-    # No session test from the network proved that order. If the firmware
-    # reads the letters by suite number after all, that letter is for a suite
-    # that it does not offer: the change then permits no suite at all, and it
-    # cannot permit a weak one. The script makes sure of that before a change.
+    # and firmware differs. Supermicro X13 firmware, and X11 firmware that
+    # offers suite 17, show one letter for each suite of the list, in the
+    # order of the list, and "X" after them. The script goes on only if the
+    # string shows that order: it has no letter after the list, and it has a
+    # letter that permits a suite at a position whose number is not a suite of
+    # the list. It then permits only suite 17, with the letter at the position
+    # of suite 17 in the list.
+    # Session tests from the network proved that order on X11 firmware
+    # 1.74.19: after the change, suite 17 opened a session and suite 3 was
+    # refused. X13 firmware has no such test.
+    # If the firmware reads the letters by suite number after all, that letter
+    # is for a suite that it does not offer: the change then permits no suite
+    # at all, and it cannot permit a weak one. The script makes sure of that
+    # before a change.
     want_privs=""
     if [ -n "$pos17" ] && [ "$pos17" -lt 15 ]; then want_privs=$(one_letter "$pos17"); fi
-    list_form=$(printf '%s\n' "$cur_privs" | awk -v n="$count" '{ print (n <= 15 && substr($0, 1, n) !~ /X/ && substr($0, n + 1) !~ /[^X]/) ? "yes" : "no" }')
+    list_form=$(printf '%s\n' "$cur_privs" | awk -v n="$count" -v list=" $offered " '{
+      after = (n <= 15 && substr($0, n + 1) !~ /[^X]/)
+      shown = 0
+      for (i = 1; i <= n && i <= 15; i++)
+        if (substr($0, i, 1) != "X" && index(list, " " (i - 1) " ") == 0) shown = 1
+      print (after && shown) ? "yes" : "no" }')
     if [ -z "$want_privs" ]; then
       note "cipher suites: the firmware offers '$offered': a suite above 14, but suite 17 is not one of its first 15 suites; not changed"
     elif [ "$cur_privs" = "$want_privs" ]; then
@@ -260,7 +271,7 @@ else
     elif case " $offered " in *" $pos17 "*) true ;; *) false ;; esac; then
       note "cipher suites: the firmware offers '$offered' and shows '$cur_privs'. Suite 17 is at position $pos17 of the list (the first position is 0), and the firmware also offers suite $pos17. If the letters are in the order of the suite numbers, a change permits suite $pos17; not changed."
     elif [ "$list_form" != yes ]; then
-      note "cipher suites: the firmware offers '$offered' and shows '$cur_privs'. That is not one letter for each suite of the list and then 'X', so the order of the letters is not known; not changed."
+      note "cipher suites: the firmware offers '$offered' and shows '$cur_privs'. That does not show that the letters are in the order of the list, so the order of the letters is not known; not changed."
     else
       raw_privs=$(ipmi raw 0x0c 0x02 "$ch" 0x18 0x00 0x00 | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')
       ensure "cipher suites (only suite 17 permitted; the firmware offers '$offered'; privilege bytes before: '$raw_privs')" "$want_privs" r_cipher_privs set_cipher_privs

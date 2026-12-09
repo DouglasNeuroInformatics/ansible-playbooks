@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# SSH access and root login policy for {{ inventory_hostname }}, managed by the server-ssh role.
+{% if server_ssh_permit_root_login | length > 0 %}
+PermitRootLogin {{ server_ssh_permit_root_login }}
+{% endif %}
+{% if server_ssh_allow_groups | length > 0 %}
+AllowGroups {{ server_ssh_allow_groups | unique | join(' ') }}
+{% endif %}
+{% if server_ssh_allow_users | length > 0 %}
+AllowUsers {{ server_ssh_allow_users | unique | join(' ') }}
+{% endif %}

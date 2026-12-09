@@ -2,7 +2,7 @@
 # SSH server configuration for hosts in inventory-servers.
 #
 # Policies live in group_vars/all/server_ssh.yml, keyed by inventory host name.
-# A host with no entry gets empty defaults: no sshd_config.d drop-in, no PAM
+# A host with no entry gets empty defaults: no sshd_config.d drop-ins, no PAM
 # hook, and no user@.service drop-in. That leaves hosts without sshd Include
 # support (such as Ubuntu 18.04 cicvmhost01) untouched.
 
@@ -21,6 +21,9 @@
   vars:
     _allowed_keys:
       - sftp_jails
+      - allow_groups
+      - allow_users
+      - permit_root_login
       - block_vscode
       - block_user_managers
       - session_min_uid
@@ -36,15 +39,74 @@
       so root is never affected.
   when: server_ssh_host_config.session_min_uid is defined
 
+- name: Validate optional permit_root_login value
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.permit_root_login is string
+      - server_ssh_host_config.permit_root_login in ['yes', 'prohibit-password', 'forced-commands-only', 'no']
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].permit_root_login must be one of
+      yes, prohibit-password, forced-commands-only, or no.
+  when: server_ssh_host_config.permit_root_login is defined
+
+- name: Validate allow_groups and allow_users are not both set
+  ansible.builtin.assert:
+    that:
+      - not (server_ssh_host_config.allow_groups is defined and server_ssh_host_config.allow_users is defined)
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}] cannot define both allow_groups and
+      allow_users: sshd combines AllowGroups and AllowUsers with AND.
+
+- name: Validate optional allow_groups list
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.allow_groups is sequence
+      - server_ssh_host_config.allow_groups is not string
+      - server_ssh_host_config.allow_groups | length > 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].allow_groups must be a non-empty list.
+  when: server_ssh_host_config.allow_groups is defined
+
+- name: Validate optional allow_users list
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.allow_users is sequence
+      - server_ssh_host_config.allow_users is not string
+      - server_ssh_host_config.allow_users | length > 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].allow_users must be a non-empty list.
+  when: server_ssh_host_config.allow_users is defined
+
 - name: Extract server SSH settings for this host
   ansible.builtin.set_fact:
     server_ssh_sftp_jails: "{{ server_ssh_host_config.sftp_jails | default([]) }}"
+    server_ssh_allow_groups: "{{ server_ssh_host_config.allow_groups | default([]) }}"
+    server_ssh_allow_users: "{{ server_ssh_host_config.allow_users | default([]) }}"
+    server_ssh_permit_root_login: "{{ server_ssh_host_config.permit_root_login | default('') }}"
     server_ssh_block_vscode: "{{ server_ssh_host_config.block_vscode | default(false) | bool }}"
     server_ssh_block_user_managers: "{{ server_ssh_host_config.block_user_managers | default(false) | bool }}"
     server_ssh_session_min_uid: "{{ server_ssh_host_config.session_min_uid | default(server_ssh_default_session_min_uid) | int }}"
 
+- name: Determine whether this host manages sshd_config.d drop-ins
+  ansible.builtin.set_fact:
+    server_ssh_has_access_policy: >-
+      {{ (server_ssh_allow_groups | length > 0)
+         or (server_ssh_allow_users | length > 0)
+         or (server_ssh_permit_root_login | length > 0) }}
+    server_ssh_needs_sshd_dropin: >-
+      {{ (server_ssh_sftp_jails | length > 0)
+         or (server_ssh_allow_groups | length > 0)
+         or (server_ssh_allow_users | length > 0)
+         or (server_ssh_permit_root_login | length > 0) }}
+
+- name: Ensure sshd_config includes sshd_config.d when drop-ins are managed
+  ansible.builtin.import_tasks: sshd-include.yml
+
 - name: Manage SFTP-only chroot drop-in
   ansible.builtin.import_tasks: sftp-jails.yml
+
+- name: Manage SSH access and root login policy drop-in
+  ansible.builtin.import_tasks: access-policy.yml
 
 - name: Manage SSH session hardening
   ansible.builtin.import_tasks: session-hardening.yml

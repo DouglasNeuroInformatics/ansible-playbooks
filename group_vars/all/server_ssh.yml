@@ -3,8 +3,8 @@
 #
 # Managed by the server-ssh role in servers.yml (tag: ssh). Keyed by inventory
 # host name; a host with no entry here is left alone and gets no sshd_config.d
-# drop-in (keeping hosts without Include support, such as Ubuntu 18.04
-# cicvmhost01, untouched).
+# drop-ins (keeping hosts without Include support, such as Ubuntu 18.04
+# cicvmhost01, and appservers without NIS accounts untouched).
 #
 # This role manages drop-ins under /etc/ssh/sshd_config.d/ and SSH session
 # hardening. It leaves the distro /etc/ssh/sshd_config (aside from ensuring the
@@ -14,12 +14,25 @@
 #
 #   sftp_jails:
 #     List of SFTP-only chroot Match blocks written to
-#     /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf. Each entry has:
+#     /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf. Ordering matters:
+#     OpenSSH uses first-match-wins, so specific User blocks (sleepserverbackup,
+#     microscopebackup) must precede Group sftp-only. Each entry has:
 #       match_type:    User or Group
 #       match:         account name or unix group name
 #       chroot:        ChrootDirectory path (may use OpenSSH tokens like %u)
 #       password_auth: true or false
 #       comment:       optional note rendered above the Match block
+#
+#   allow_groups / allow_users:
+#     Written to /etc/ssh/sshd_config.d/50-ssh-access-policy.conf as AllowGroups
+#     or AllowUsers (mutually exclusive: sshd ANDs them). The role checks that
+#     every entry exists and that ansible_ssh_user stays permitted before
+#     writing the file.
+#
+#   permit_root_login:
+#     Written to /etc/ssh/sshd_config.d/50-ssh-access-policy.conf. Because
+#     sshd_config includes sshd_config.d/*.conf near the top, this overrides any
+#     later PermitRootLogin line in the distro sshd_config (first-match-wins).
 #
 #   block_vscode: true/false (default false)
 #     Install /usr/local/bin/pam_block_vscode.sh, /var/empty_vscode, and the
@@ -39,6 +52,7 @@ server_ssh_default_session_min_uid: 1001
 
 server_ssh:
   cicus03:
+    permit_root_login: prohibit-password
     block_vscode: true
     block_user_managers: true
     sftp_jails:
@@ -52,13 +66,37 @@ server_ssh:
         chroot: /data/icogca
         password_auth: false
         comment: Restricted SFTP-only access for icogcabackup to allow data copy only.
+      - match_type: User
+        match: microscopebackup
+        chroot: /data/CIC_Microscope_Olympus_IX73
+        password_auth: false
+        comment: Restricted SFTP-only access for microscopebackup to allow data copy only.
+      - match_type: Group
+        match: sftp-only
+        chroot: /data/%u
+        password_auth: false
+        comment: >-
+          SFTP-only connections for automated users using keys; the username
+          must match the ZFS dataset name.
       - match_type: Group
         match: data-only
         chroot: /sftp-only
         password_auth: true
         comment: Data-only accounts that allow only file transfers.
 
+  dnpus01:
+    # Slurm controller and secondary NIS server: admins only (matches computenodes).
+    permit_root_login: prohibit-password
+    allow_groups:
+      - cicadministrators
+      - sudo
+
   cicss05:
+    # Primary ZFS /data storage server: regular users SSH here for bulk transfers,
+    # so keep SFTP jails and block VS Code Server / systemd user managers.
+    permit_root_login: prohibit-password
+    block_vscode: true
+    block_user_managers: true
     sftp_jails:
       - match_type: User
         match: sleepserverbackup
@@ -87,3 +125,10 @@ server_ssh:
         chroot: /data/dicom/incoming
         password_auth: true
         comment: Data-only accounts that allow only file transfers.
+
+  cicss06:
+    # ZFS backup storage server: admins only (matches computenodes).
+    permit_root_login: prohibit-password
+    allow_groups:
+      - cicadministrators
+      - sudo

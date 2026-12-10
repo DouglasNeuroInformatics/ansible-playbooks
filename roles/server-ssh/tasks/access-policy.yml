@@ -1,66 +1,8 @@
 ---
 # Host-level SSH login and root-login policy in
 # /etc/ssh/sshd_config.d/50-ssh-access-policy.conf.
-#
-# Enforces lockout safety for the Ansible SSH user before writing AllowGroups
-# or AllowUsers (same pattern as roles/common/tasks/ssh-access.yml).
+# Schema, getent, and lockout-safety checks already ran in validate.yml.
 
-# --- Lockout safety for allow_groups --------------------------------------
-- name: Confirm allowed SSH groups exist
-  ansible.builtin.command:
-    argv:
-      - getent
-      - group
-      - "{{ item }}"
-  loop: "{{ server_ssh_allow_groups }}"
-  changed_when: false
-  check_mode: false
-  when: server_ssh_allow_groups | length > 0
-
-- name: Look up the Ansible SSH user's groups
-  ansible.builtin.command:
-    argv:
-      - id
-      - -nG
-      - "{{ ansible_ssh_user }}"
-  register: server_ssh_user_groups
-  changed_when: false
-  check_mode: false
-  when: server_ssh_allow_groups | length > 0
-
-- name: Refuse to apply policy if the Ansible SSH user would be locked out (group-based)
-  ansible.builtin.assert:
-    that:
-      - server_ssh_user_groups.stdout.split() | intersect(server_ssh_allow_groups) | length > 0
-    fail_msg: >-
-      Refusing to apply SSH access policy on {{ inventory_hostname }}:
-      {{ ansible_ssh_user }} is not a member of any allowed group
-      ({{ server_ssh_allow_groups | join(', ') }}).
-  when: server_ssh_allow_groups | length > 0
-
-# --- Lockout safety for allow_users ---------------------------------------
-- name: Confirm allowed SSH users exist
-  ansible.builtin.command:
-    argv:
-      - getent
-      - passwd
-      - "{{ item }}"
-  loop: "{{ server_ssh_allow_users }}"
-  changed_when: false
-  check_mode: false
-  when: server_ssh_allow_users | length > 0
-
-- name: Refuse to apply policy if the Ansible SSH user would be locked out (user-based)
-  ansible.builtin.assert:
-    that:
-      - ansible_ssh_user in server_ssh_allow_users
-    fail_msg: >-
-      Refusing to apply SSH access policy on {{ inventory_hostname }}:
-      {{ ansible_ssh_user }} is not in allow_users
-      ({{ server_ssh_allow_users | join(', ') }}).
-  when: server_ssh_allow_users | length > 0
-
-# --- Drop-in install / removal --------------------------------------------
 - name: Install SSH access and root login policy drop-in
   ansible.builtin.template:
     src: 50-ssh-access-policy.conf.j2

@@ -1,46 +1,6 @@
 ---
 # SFTP-only chroot Match blocks in /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf.
-
-- name: Validate sftp_jails list
-  ansible.builtin.assert:
-    that:
-      - server_ssh_sftp_jails is sequence
-      - server_ssh_sftp_jails is not string
-    fail_msg: >-
-      server_ssh[{{ inventory_hostname }}].sftp_jails must be a list.
-
-- name: Validate each sftp_jails entry
-  ansible.builtin.assert:
-    that:
-      - item is mapping
-      - (item.keys() | list | difference(_allowed_jail_keys)) | length == 0
-      - item.match_type is defined and item.match_type in ['User', 'Group']
-      - item.match is defined and item.match is string and (item.match | length > 0)
-      - item.chroot is defined and item.chroot is string and item.chroot.startswith('/')
-      - item.password_auth is defined and item.password_auth is boolean
-    fail_msg: >-
-      Invalid sftp_jails entry on {{ inventory_hostname }}: {{ item }}.
-      Each entry requires match_type (User or Group), match, chroot (absolute
-      path), and password_auth (boolean), with optional comment.
-  vars:
-    _allowed_jail_keys:
-      - match_type
-      - match
-      - chroot
-      - password_auth
-      - comment
-  loop: "{{ server_ssh_sftp_jails }}"
-
-- name: Confirm accounts and groups named in sftp_jails exist
-  ansible.builtin.command:
-    argv:
-      - getent
-      - "{{ 'passwd' if item.match_type == 'User' else 'group' }}"
-      - "{{ item.match }}"
-  loop: "{{ server_ssh_sftp_jails }}"
-  changed_when: false
-  check_mode: false
-  when: server_ssh_sftp_jails | length > 0
+# Schema and getent checks already ran in validate.yml.
 
 - name: Install SFTP-only chroot sshd drop-in
   ansible.builtin.template:

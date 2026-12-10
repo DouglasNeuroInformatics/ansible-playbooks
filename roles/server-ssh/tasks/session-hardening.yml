@@ -11,7 +11,7 @@
     state: directory
     owner: root
     group: root
-    mode: '0755'
+    mode: '0555'
   when: server_ssh_block_vscode | bool
 
 - name: Install VS Code Server PAM hook script

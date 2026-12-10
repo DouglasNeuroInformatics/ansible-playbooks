@@ -2,9 +2,10 @@
 # SSH server configuration for the hosts in inventory-servers.
 #
 # Managed by the server-ssh role in servers.yml (tag: ssh). Keyed by inventory
-# host name; a host with no entry here is left alone and gets no sshd_config.d
-# drop-ins (keeping hosts without Include support, such as Ubuntu 18.04
-# cicvmhost01, and appservers without NIS accounts untouched).
+# host name; a host with no entry here is not managed and is left completely
+# untouched (no files written or removed, keeping Ubuntu 18.04 cicvmhost01,
+# appservers without NIS accounts, and newly un-excluded hosts safe). To
+# actively remove managed files from a host, give it an empty `{}` entry.
 #
 # This role manages drop-ins under /etc/ssh/sshd_config.d/ and SSH session
 # hardening. It leaves the distro /etc/ssh/sshd_config (aside from ensuring the
@@ -30,9 +31,11 @@
 #     writing the file.
 #
 #   permit_root_login:
-#     Written to /etc/ssh/sshd_config.d/50-ssh-access-policy.conf. Because
-#     sshd_config includes sshd_config.d/*.conf near the top, this overrides any
-#     later PermitRootLogin line in the distro sshd_config (first-match-wins).
+#     Written to /etc/ssh/sshd_config.d/50-ssh-access-policy.conf. Must be one
+#     of quoted 'yes', prohibit-password, forced-commands-only, or quoted 'no'
+#     (YAML parses unquoted yes/no as booleans). Because sshd_config includes
+#     sshd_config.d/*.conf near the top, this overrides any later
+#     PermitRootLogin line in the distro sshd_config (first-match-wins).
 #
 #   bastion:
 #     Turns the host into a jump-only SSH bastion for non-admin accounts via
@@ -51,6 +54,9 @@
 #       unused_connection_timeout: OpenSSH UnusedConnectionTimeout (default 5m)
 #       client_alive_interval:     seconds between keepalive probes (default 60)
 #       client_alive_count_max:    missed probes before disconnect (default 3)
+#       public_name:               bastion name shown in notice (default inventory_hostname)
+#       notice_host_patterns:      Host line shown in ~/.ssh/config example
+#       notice_transfer_host:      example SFTP target in notice (default first allow_hosts)
 #       docs_url / support_email:  printed in dnp-bastion-notice
 #
 #   block_vscode: true/false (default false)
@@ -63,20 +69,22 @@
 #     so systemd skips user@<uid>.service for accounts with
 #     UID >= session_min_uid.
 #
-#   session_min_uid: integer (default 1001)
+#   session_min_uid: integer (default in roles/server-ssh/defaults/main.yml: 1001)
 #     UID cutoff shared by block_vscode and block_user_managers. Accounts below
 #     this UID (root, localadmin) stay exempt.
-
-server_ssh_default_session_min_uid: 1001
 
 server_ssh:
   cicus03:
     # Public SSH jump bastion, NIS master, and NFS /home/cic server.
     # Regular users jump through cicus03 via ProxyJump to workstations or
-    # cicss05 only; direct shells are disabled, so pam_block_vscode.sh is
-    # dropped (avoiding bind-mount churn on every ProxyJump). Keep
-    # block_user_managers because ProxyJump still opens a pam_systemd session.
-    permit_root_login: prohibit-password
+    # cicss05 only. ForceCommand is a policy control against normal/accidental
+    # shells and VS Code Remote (Ubuntu's bash still sources ~/.bashrc before
+    # running ForceCommand because NIS shares /bin/bash across workstations).
+    # Drop pam_block_vscode.sh here to avoid bind-mount churn on every
+    # ProxyJump, and keep block_user_managers because ProxyJump still opens a
+    # pam_systemd session. auth.log* shows zero root SSH logins here, so
+    # disable root SSH directly rather than letting root fall into Match All.
+    permit_root_login: 'no'
     block_vscode: false
     block_user_managers: true
     bastion:
@@ -94,8 +102,14 @@ server_ssh:
       unused_connection_timeout: 5m
       client_alive_interval: 60
       client_alive_count_max: 3
+      notice_host_patterns: cicws* dnpws* cichm01 cicss05
       docs_url: https://docs.douglasneuroinformatics.ca
       support_email: support@douglasneuroinformatics.ca
+    # Verified on cicus03: /, /data, /sftp-only, and the autofs targets under
+    # /data (sleepserver, icogca, CIC_Microscope_Olympus_IX73, touchscreenbackup)
+    # are all root-owned and non-group-writable. Any future sftp-only account
+    # without a matching /data/<user> directory is cleanly denied login rather
+    # than given a shell.
     sftp_jails:
       - match_type: User
         match: sleepserverbackup
@@ -126,11 +140,16 @@ server_ssh:
         comment: Data-only accounts that allow only file transfers.
 
   dnpus01:
-    # Slurm controller and secondary NIS server: admins only (matches computenodes).
+    # Slurm controller and secondary NIS server: admins and root public-key
+    # automation only. /var/log/auth.log* shows weekly Friday 22:03 root
+    # ED25519 logins from cicus03 (172.16.67.230) and no regular lab user
+    # logins; group root contains only root, and prohibit-password keeps root
+    # restricted to key auth.
     permit_root_login: prohibit-password
     allow_groups:
       - cicadministrators
       - sudo
+      - root
 
   cicss05:
     # Primary ZFS /data storage server: regular users SSH here for bulk transfers,
@@ -168,8 +187,12 @@ server_ssh:
         comment: Data-only accounts that allow only file transfers.
 
   cicss06:
-    # ZFS backup storage server: admins only (matches computenodes).
+    # ZFS backup storage server: admins and root public-key automation only.
+    # /var/log/auth.log* shows root RSA key logins from cicss05 (10.116.205.8)
+    # and no regular lab user logins; group root contains only root, and
+    # prohibit-password overrides distro PermitRootLogin yes.
     permit_root_login: prohibit-password
     allow_groups:
       - cicadministrators
       - sudo
+      - root

@@ -17,6 +17,9 @@
   # examined its mail setup. Examine it before you remove the exclusion.
   hosts: storageservers:userservers:appservers:!cicss04
   become: true
+  # Run notified sshd/systemd handlers even if a later task fails so an updated
+  # sshd_config.d drop-in is never left unloaded on disk until a future restart.
+  force_handlers: true
   gather_facts: false
   pre_tasks:
     # "always", or a run with --tags does not do this check, and then the fact

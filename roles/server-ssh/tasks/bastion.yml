@@ -1,9 +1,7 @@
 ---
 # Jump-only SSH bastion configuration in /etc/ssh/sshd_config.d/60-ssh-bastion.conf.
-#
-# Regular accounts get no shell or remote command execution (ForceCommand prints
-# ProxyJump instructions and exits) and may only open TCP port 22 forwardings
-# (ProxyJump / ssh -W / -L) to allowed hostnames in PermitOpen.
+# Schema, inventory expansion, getent, and lockout checks already ran in
+# validate.yml.
 #
 # Ordering matters:
 #   - 00-custom_groups_and_users.conf evaluates first so automated SFTP backup
@@ -14,103 +12,6 @@
 #   - OpenSSH ignores subsequent PermitOpen lines, so all allowed targets are
 #     rendered on one PermitOpen line.
 
-- name: Resolve bastion settings
-  ansible.builtin.set_fact:
-    server_ssh_bastion_exempt_groups: "{{ server_ssh_bastion.exempt_groups | default([]) }}"
-    server_ssh_bastion_inventory_file: "{{ server_ssh_bastion.allow_inventory_file | default('') }}"
-    server_ssh_bastion_inventory_groups: "{{ server_ssh_bastion.allow_inventory_groups | default([]) }}"
-    server_ssh_bastion_allow_hosts: "{{ server_ssh_bastion.allow_hosts | default([]) }}"
-    server_ssh_bastion_domain: "{{ server_ssh_bastion.domain | default(server_ssh_bastion_default_domain) }}"
-    server_ssh_bastion_channel_timeout: "{{ server_ssh_bastion.channel_timeout | default(server_ssh_bastion_default_channel_timeout) }}"
-    server_ssh_bastion_unused_connection_timeout: "{{ server_ssh_bastion.unused_connection_timeout | default(server_ssh_bastion_default_unused_connection_timeout) }}"
-    server_ssh_bastion_client_alive_interval: "{{ server_ssh_bastion.client_alive_interval | default(server_ssh_bastion_default_client_alive_interval) | int }}"
-    server_ssh_bastion_client_alive_count_max: "{{ server_ssh_bastion.client_alive_count_max | default(server_ssh_bastion_default_client_alive_count_max) | int }}"
-    server_ssh_bastion_docs_url: "{{ server_ssh_bastion.docs_url | default(server_ssh_bastion_default_docs_url) }}"
-    server_ssh_bastion_support_email: "{{ server_ssh_bastion.support_email | default(server_ssh_bastion_default_support_email) }}"
-  when: server_ssh_bastion_enabled | bool
-
-- name: Validate bastion exempt groups and timeout settings
-  ansible.builtin.assert:
-    that:
-      - server_ssh_bastion_exempt_groups is sequence
-      - server_ssh_bastion_exempt_groups is not string
-      - server_ssh_bastion_exempt_groups | length > 0
-      - server_ssh_bastion_inventory_groups is sequence
-      - server_ssh_bastion_inventory_groups is not string
-      - server_ssh_bastion_allow_hosts is sequence
-      - server_ssh_bastion_allow_hosts is not string
-      - server_ssh_bastion_domain is string
-      - (server_ssh_bastion_domain | length == 0) or (server_ssh_bastion_domain is match('^[A-Za-z0-9][A-Za-z0-9.-]*$'))
-      - server_ssh_bastion_channel_timeout is string and (server_ssh_bastion_channel_timeout | length > 0)
-      - server_ssh_bastion_unused_connection_timeout is string and (server_ssh_bastion_unused_connection_timeout | length > 0)
-      - server_ssh_bastion_client_alive_interval | int >= 0
-      - server_ssh_bastion_client_alive_count_max | int >= 0
-    fail_msg: >-
-      Invalid bastion configuration on {{ inventory_hostname }}. Check
-      exempt_groups, target lists, domain, and timeout settings in
-      group_vars/all/server_ssh.yml.
-  when: server_ssh_bastion_enabled | bool
-
-- name: Expand bastion target hosts from external inventory
-  ansible.builtin.set_fact:
-    server_ssh_bastion_inventory_hosts: >-
-      {{ query('inventory_group_hosts', server_ssh_bastion_inventory_groups,
-               inventory=(playbook_dir ~ '/' ~ server_ssh_bastion_inventory_file))
-         if (server_ssh_bastion_inventory_file | length > 0 and server_ssh_bastion_inventory_groups | length > 0)
-         else [] }}
-  when: server_ssh_bastion_enabled | bool
-
-- name: Combine and deduplicate bastion target hostnames
-  ansible.builtin.set_fact:
-    server_ssh_bastion_targets: >-
-      {{ ((server_ssh_bastion_inventory_hosts | default([])) + server_ssh_bastion_allow_hosts)
-         | unique | sort }}
-  when: server_ssh_bastion_enabled | bool
-
-- name: Validate bastion target hostnames
-  ansible.builtin.assert:
-    that:
-      - server_ssh_bastion_targets | length > 0
-      - server_ssh_bastion_targets | reject('match', '^[A-Za-z0-9][A-Za-z0-9.-]*$') | list | length == 0
-    fail_msg: >-
-      Bastion on {{ inventory_hostname }} must resolve at least one valid
-      target hostname (no whitespace or special characters).
-  when: server_ssh_bastion_enabled | bool
-
-# --- Lockout safety for admin exemption -----------------------------------
-- name: Confirm bastion exempt groups exist
-  ansible.builtin.command:
-    argv:
-      - getent
-      - group
-      - "{{ item }}"
-  loop: "{{ server_ssh_bastion_exempt_groups }}"
-  changed_when: false
-  check_mode: false
-  when: server_ssh_bastion_enabled | bool
-
-- name: Look up the Ansible SSH user's groups for bastion exemption
-  ansible.builtin.command:
-    argv:
-      - id
-      - -nG
-      - "{{ ansible_ssh_user }}"
-  register: server_ssh_bastion_user_groups
-  changed_when: false
-  check_mode: false
-  when: server_ssh_bastion_enabled | bool
-
-- name: Refuse to apply bastion policy if the Ansible SSH user would lose shell access
-  ansible.builtin.assert:
-    that:
-      - server_ssh_bastion_user_groups.stdout.split() | intersect(server_ssh_bastion_exempt_groups) | length > 0
-    fail_msg: >-
-      Refusing to apply bastion policy on {{ inventory_hostname }}:
-      {{ ansible_ssh_user }} is not a member of any exempt group
-      ({{ server_ssh_bastion_exempt_groups | join(', ') }}).
-  when: server_ssh_bastion_enabled | bool
-
-# --- Notice script and sshd drop-in ---------------------------------------
 - name: Install bastion notice script
   ansible.builtin.template:
     src: dnp-bastion-notice.sh.j2
@@ -120,8 +21,9 @@
     mode: '0755'
   when: server_ssh_bastion_enabled | bool
 
-# Validate both syntax (sshd -t) and effective admin policy (sshd -T) on the
-# staged temp file before Ansible installs it into sshd_config.d.
+# Validate both syntax (sshd -t) and standalone admin policy (sshd -T) on the
+# staged temp file before Ansible installs it into sshd_config.d. The handler
+# then validates the full merged sshd configuration before reloading ssh.
 - name: Install SSH bastion drop-in
   ansible.builtin.template:
     src: 60-ssh-bastion.conf.j2

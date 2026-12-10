@@ -1,0 +1,49 @@
+---
+# SSH server configuration for hosts in inventory-servers.
+#
+# Policies live in group_vars/all/server_ssh.yml, keyed by inventory host name.
+# A host with no entry in server_ssh is not managed and is left completely
+# untouched (no files written, no files removed, no sshd reload). This protects
+# hosts without sshd Include support (such as Ubuntu 18.04 cicvmhost01) and
+# newly un-excluded hosts that may carry hand-maintained drop-ins.
+#
+# All schema, getent, inventory-lookup, and lockout-safety checks run upfront
+# in validate.yml before any task modifies a file on disk.
+
+- name: Confirm every server_ssh key is a host in this inventory
+  ansible.builtin.assert:
+    that:
+      - server_ssh is mapping
+      - (server_ssh.keys() | list | difference(groups['all'])) | length == 0
+    fail_msg: >-
+      server_ssh contains keys that are not hosts in this inventory:
+      {{ server_ssh.keys() | list | difference(groups['all']) | join(', ') }}.
+
+- name: Determine whether this host is managed by server-ssh
+  ansible.builtin.set_fact:
+    server_ssh_managed: "{{ inventory_hostname in server_ssh }}"
+    server_ssh_host_config: "{{ server_ssh[inventory_hostname] | default({}) }}"
+
+- name: Validate all server-ssh settings and lockout checks before making changes
+  ansible.builtin.import_tasks: validate.yml
+  when: server_ssh_managed | bool
+
+- name: Ensure sshd_config includes sshd_config.d when drop-ins are managed
+  ansible.builtin.import_tasks: sshd-include.yml
+  when: server_ssh_managed | bool
+
+- name: Manage SFTP-only chroot drop-in
+  ansible.builtin.import_tasks: sftp-jails.yml
+  when: server_ssh_managed | bool
+
+- name: Manage SSH access and root login policy drop-in
+  ansible.builtin.import_tasks: access-policy.yml
+  when: server_ssh_managed | bool
+
+- name: Manage SSH jump bastion policy
+  ansible.builtin.import_tasks: bastion.yml
+  when: server_ssh_managed | bool
+
+- name: Manage SSH session hardening
+  ansible.builtin.import_tasks: session-hardening.yml
+  when: server_ssh_managed | bool

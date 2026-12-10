@@ -1,0 +1,21 @@
+---
+# SFTP-only chroot Match blocks in /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf.
+# Schema and getent checks already ran in validate.yml.
+
+- name: Install SFTP-only chroot sshd drop-in
+  ansible.builtin.template:
+    src: 00-custom_groups_and_users.conf.j2
+    dest: "{{ server_ssh_sftp_jails_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/sshd -t -f %s
+  when: server_ssh_sftp_jails | length > 0
+  notify: server-ssh validate and reload ssh
+
+- name: Remove SFTP-only chroot sshd drop-in when none are configured
+  ansible.builtin.file:
+    path: "{{ server_ssh_sftp_jails_file }}"
+    state: absent
+  when: server_ssh_sftp_jails | length == 0
+  notify: server-ssh validate and reload ssh

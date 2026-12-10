@@ -1,0 +1,57 @@
+---
+# Jump-only SSH bastion configuration in /etc/ssh/sshd_config.d/60-ssh-bastion.conf.
+# Schema, inventory expansion, getent, and lockout checks already ran in
+# validate.yml.
+#
+# Ordering matters:
+#   - 00-custom_groups_and_users.conf evaluates first so automated SFTP backup
+#     and data-only accounts keep ForceCommand internal-sftp and no forwarding.
+#   - Inside 60-ssh-bastion.conf, Match Group <exempt_groups> comes before
+#     Match All and explicitly resets ForceCommand none, PermitTTY yes,
+#     PermitOpen any, and timeouts so admins never inherit Match All limits.
+#   - OpenSSH ignores subsequent PermitOpen lines, so all allowed targets are
+#     rendered on one PermitOpen line.
+
+- name: Install bastion notice script
+  ansible.builtin.template:
+    src: dnp-bastion-notice.sh.j2
+    dest: "{{ server_ssh_bastion_notice_script }}"
+    owner: root
+    group: root
+    mode: '0755'
+  when: server_ssh_bastion_enabled | bool
+
+# Validate both syntax (sshd -t) and standalone admin policy (sshd -T) on the
+# staged temp file before Ansible installs it into sshd_config.d. The handler
+# then validates the full merged sshd configuration before reloading ssh.
+- name: Install SSH bastion drop-in
+  ansible.builtin.template:
+    src: 60-ssh-bastion.conf.j2
+    dest: "{{ server_ssh_bastion_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: >-
+      /bin/sh -c '
+      /usr/sbin/sshd -t -f "$1" &&
+      out=$(/usr/sbin/sshd -T -f "$1" -C user={{ ansible_ssh_user }},host=localhost,addr=127.0.0.1) &&
+      echo "$out" | grep -qx "forcecommand none" &&
+      echo "$out" | grep -qx "permittty yes" &&
+      echo "$out" | grep -qx "permitopen any" &&
+      echo "$out" | grep -qx "allowtcpforwarding yes"
+      ' -- %s
+  when: server_ssh_bastion_enabled | bool
+  notify: server-ssh validate and reload ssh
+
+- name: Remove SSH bastion drop-in when disabled
+  ansible.builtin.file:
+    path: "{{ server_ssh_bastion_file }}"
+    state: absent
+  when: not (server_ssh_bastion_enabled | bool)
+  notify: server-ssh validate and reload ssh
+
+- name: Remove bastion notice script when disabled
+  ansible.builtin.file:
+    path: "{{ server_ssh_bastion_notice_script }}"
+    state: absent
+  when: not (server_ssh_bastion_enabled | bool)

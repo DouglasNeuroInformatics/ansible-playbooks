@@ -1,0 +1,198 @@
+---
+# SSH server configuration for the hosts in inventory-servers.
+#
+# Managed by the server-ssh role in servers.yml (tag: ssh). Keyed by inventory
+# host name; a host with no entry here is not managed and is left completely
+# untouched (no files written or removed, keeping Ubuntu 18.04 cicvmhost01,
+# appservers without NIS accounts, and newly un-excluded hosts safe). To
+# actively remove managed files from a host, give it an empty `{}` entry.
+#
+# This role manages drop-ins under /etc/ssh/sshd_config.d/ and SSH session
+# hardening. It leaves the distro /etc/ssh/sshd_config (aside from ensuring the
+# Include line is present on hosts with drop-ins) and 50-cloud-init.conf alone.
+#
+# Supported keys per host:
+#
+#   sftp_jails:
+#     List of SFTP-only chroot Match blocks written to
+#     /etc/ssh/sshd_config.d/00-custom_groups_and_users.conf. Ordering matters:
+#     OpenSSH uses first-match-wins, so specific User blocks (sleepserverbackup,
+#     microscopebackup) must precede Group sftp-only. Each entry has:
+#       match_type:    User or Group
+#       match:         account name or unix group name
+#       chroot:        ChrootDirectory path (may use OpenSSH tokens like %u)
+#       password_auth: true or false
+#       comment:       optional note rendered above the Match block
+#
+#   allow_groups / allow_users:
+#     Written to /etc/ssh/sshd_config.d/50-ssh-access-policy.conf as AllowGroups
+#     or AllowUsers (mutually exclusive: sshd ANDs them). The role checks that
+#     every entry exists and that ansible_ssh_user stays permitted before
+#     writing the file.
+#
+#   permit_root_login:
+#     Written to /etc/ssh/sshd_config.d/50-ssh-access-policy.conf. Must be one
+#     of quoted 'yes', prohibit-password, forced-commands-only, or quoted 'no'
+#     (YAML parses unquoted yes/no as booleans). Because sshd_config includes
+#     sshd_config.d/*.conf near the top, this overrides any later
+#     PermitRootLogin line in the distro sshd_config (first-match-wins).
+#
+#   bastion:
+#     Turns the host into a jump-only SSH bastion for non-admin accounts via
+#     /etc/ssh/sshd_config.d/60-ssh-bastion.conf (evaluates after 00- SFTP
+#     jails). Non-exempt accounts get ForceCommand /usr/local/bin/dnp-bastion-notice,
+#     PermitTTY no, AllowTcpForwarding local, idle session timeouts, and
+#     PermitOpen restricted to port 22 of the resolved host list (both short
+#     names and <host>.<domain>). Keys:
+#       enabled:                   true/false
+#       exempt_groups:             unix groups keeping full shell and PermitOpen any
+#       allow_inventory_file:      path relative to playbook_dir (e.g. inventory)
+#       allow_inventory_groups:    groups expanded from allow_inventory_file
+#       allow_hosts:               additional explicit hostnames
+#       domain:                    DNS suffix appended for FQDN PermitOpen entries
+#       channel_timeout:           OpenSSH ChannelTimeout (default direct-tcpip=2h)
+#       unused_connection_timeout: OpenSSH UnusedConnectionTimeout (default 5m)
+#       client_alive_interval:     seconds between keepalive probes (default 60)
+#       client_alive_count_max:    missed probes before disconnect (default 3)
+#       public_name:               bastion name shown in notice (default inventory_hostname)
+#       notice_host_patterns:      Host line shown in ~/.ssh/config example
+#       notice_transfer_host:      example SFTP target in notice (default first allow_hosts)
+#       docs_url / support_email:  printed in dnp-bastion-notice
+#
+#   block_vscode: true/false (default false)
+#     Install /usr/local/bin/pam_block_vscode.sh, /var/empty_vscode, and the
+#     pam_exec.so hook in /etc/pam.d/sshd to mount an empty read-only directory
+#     over ~/.vscode-server for accounts with UID >= session_min_uid.
+#
+#   block_user_managers: true/false (default false)
+#     Install /etc/systemd/system/user@.service.d/90-block-user-managers.conf
+#     so systemd skips user@<uid>.service for accounts with
+#     UID >= session_min_uid.
+#
+#   session_min_uid: integer (default in roles/server-ssh/defaults/main.yml: 1001)
+#     UID cutoff shared by block_vscode and block_user_managers. Accounts below
+#     this UID (root, localadmin) stay exempt.
+
+server_ssh:
+  cicus03:
+    # Public SSH jump bastion, NIS master, and NFS /home/cic server.
+    # Regular users jump through cicus03 via ProxyJump to workstations or
+    # cicss05 only. ForceCommand is a policy control against normal/accidental
+    # shells and VS Code Remote (Ubuntu's bash still sources ~/.bashrc before
+    # running ForceCommand because NIS shares /bin/bash across workstations).
+    # Drop pam_block_vscode.sh here to avoid bind-mount churn on every
+    # ProxyJump, and keep block_user_managers because ProxyJump still opens a
+    # pam_systemd session. auth.log* shows zero root SSH logins here, so
+    # disable root SSH directly rather than letting root fall into Match All.
+    permit_root_login: 'no'
+    block_vscode: false
+    block_user_managers: true
+    bastion:
+      enabled: true
+      exempt_groups:
+        - cicadministrators
+        - sudo
+      allow_inventory_file: inventory
+      allow_inventory_groups:
+        - workstations
+      allow_hosts:
+        - cicss05
+      domain: douglas.rtss.qc.ca
+      channel_timeout: direct-tcpip=2h
+      unused_connection_timeout: 5m
+      client_alive_interval: 60
+      client_alive_count_max: 3
+      notice_host_patterns: cicws* dnpws* cichm01 cicss05
+      docs_url: https://docs.douglasneuroinformatics.ca
+      support_email: support@douglasneuroinformatics.ca
+    # Verified on cicus03: /, /data, /sftp-only, and the autofs targets under
+    # /data (sleepserver, icogca, CIC_Microscope_Olympus_IX73, touchscreenbackup)
+    # are all root-owned and non-group-writable. Any future sftp-only account
+    # without a matching /data/<user> directory is cleanly denied login rather
+    # than given a shell.
+    sftp_jails:
+      - match_type: User
+        match: sleepserverbackup
+        chroot: /data/sleepserver
+        password_auth: true
+        comment: Restricted SFTP-only access for sleepserverbackup to allow data copy only.
+      - match_type: User
+        match: icogcabackup
+        chroot: /data/icogca
+        password_auth: false
+        comment: Restricted SFTP-only access for icogcabackup to allow data copy only.
+      - match_type: User
+        match: microscopebackup
+        chroot: /data/CIC_Microscope_Olympus_IX73
+        password_auth: false
+        comment: Restricted SFTP-only access for microscopebackup to allow data copy only.
+      - match_type: Group
+        match: sftp-only
+        chroot: /data/%u
+        password_auth: false
+        comment: >-
+          SFTP-only connections for automated users using keys; the username
+          must match the ZFS dataset name.
+      - match_type: Group
+        match: data-only
+        chroot: /sftp-only
+        password_auth: true
+        comment: Data-only accounts that allow only file transfers.
+
+  dnpus01:
+    # Slurm controller and secondary NIS server: admins and root public-key
+    # automation only. /var/log/auth.log* shows weekly Friday 22:03 root
+    # ED25519 logins from cicus03 (172.16.67.230) and no regular lab user
+    # logins; group root contains only root, and prohibit-password keeps root
+    # restricted to key auth.
+    permit_root_login: prohibit-password
+    allow_groups:
+      - cicadministrators
+      - sudo
+      - root
+
+  cicss05:
+    # Primary ZFS /data storage server: regular users SSH here for bulk transfers,
+    # so keep SFTP jails and block VS Code Server / systemd user managers.
+    permit_root_login: prohibit-password
+    block_vscode: true
+    block_user_managers: true
+    sftp_jails:
+      - match_type: User
+        match: sleepserverbackup
+        chroot: /data/sleepserver
+        password_auth: true
+        comment: Restricted SFTP-only access for sleepserverbackup to allow data copy only.
+      - match_type: User
+        match: icogcabackup
+        chroot: /data/icogca
+        password_auth: false
+        comment: Restricted SFTP-only access for icogcabackup to allow data copy only.
+      - match_type: User
+        match: microscopebackup
+        chroot: /data/CIC_Microscope_Olympus_IX73
+        password_auth: false
+        comment: Restricted SFTP-only access for microscopebackup to allow data copy only.
+      - match_type: Group
+        match: sftp-only
+        chroot: /data/%u
+        password_auth: false
+        comment: >-
+          SFTP-only connections for automated users using keys; the username
+          must match the ZFS dataset name.
+      - match_type: Group
+        match: data-only
+        chroot: /data/dicom/incoming
+        password_auth: true
+        comment: Data-only accounts that allow only file transfers.
+
+  cicss06:
+    # ZFS backup storage server: admins and root public-key automation only.
+    # /var/log/auth.log* shows root RSA key logins from cicss05 (10.116.205.8)
+    # and no regular lab user logins; group root contains only root, and
+    # prohibit-password overrides distro PermitRootLogin yes.
+    permit_root_login: prohibit-password
+    allow_groups:
+      - cicadministrators
+      - sudo
+      - root

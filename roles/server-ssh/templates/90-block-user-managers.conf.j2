@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# {{ server_ssh_user_manager_dropin_file }}
+#
+# Do not start a systemd user manager (systemd --user) for normal users.
+# This stops users from running persistent user services and timers, such as
+# T3 Code (t3code.service) or herdr (hc-*.service).
+#
+# The instance name (%i) is the UID. UIDs below {{ server_ssh_session_min_uid }} (root, localadmin) keep
+# their user manager. This is the same cutoff as pam_block_vscode.sh.
+#
+# A failed condition makes systemd skip the unit cleanly (inactive, not
+# failed). Logins continue to work. XDG_RUNTIME_DIR is still created by
+# user-runtime-dir@.service.
+#
+# Side effects for blocked users: no session D-Bus, no `systemctl --user`,
+# no user timers, no linger, no rootless containers.
+#
+# The "+" prefix runs the check as root, without User=, PAM or sandboxing.
+
+[Service]
+ExecCondition=+/bin/sh -c '[ %i -lt {{ server_ssh_session_min_uid }} ]'

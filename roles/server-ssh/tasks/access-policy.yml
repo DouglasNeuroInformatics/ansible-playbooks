@@ -1,0 +1,22 @@
+---
+# Host-level SSH login and root-login policy in
+# /etc/ssh/sshd_config.d/50-ssh-access-policy.conf.
+# Schema, getent, and lockout-safety checks already ran in validate.yml.
+
+- name: Install SSH access and root login policy drop-in
+  ansible.builtin.template:
+    src: 50-ssh-access-policy.conf.j2
+    dest: "{{ server_ssh_access_policy_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/sshd -t -f %s
+  when: server_ssh_has_access_policy | bool
+  notify: server-ssh validate and reload ssh
+
+- name: Remove SSH access policy drop-in when none is configured
+  ansible.builtin.file:
+    path: "{{ server_ssh_access_policy_file }}"
+    state: absent
+  when: not (server_ssh_has_access_policy | bool)
+  notify: server-ssh validate and reload ssh

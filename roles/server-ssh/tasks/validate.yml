@@ -1,0 +1,312 @@
+---
+# Upfront validation for all server-ssh features on a managed host.
+# Runs before any task writes or removes files so a bad setting or missing
+# account fails cleanly without leaving half-applied drop-ins on disk.
+
+- name: Validate server SSH host configuration shape and keys
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config is mapping
+      - (server_ssh_host_config.keys() | list | difference(_allowed_keys)) | length == 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}] must be a mapping using only keys
+      from {{ _allowed_keys | join(', ') }}.
+  vars:
+    _allowed_keys:
+      - sftp_jails
+      - allow_groups
+      - allow_users
+      - permit_root_login
+      - bastion
+      - block_vscode
+      - block_user_managers
+      - session_min_uid
+
+- name: Validate optional session_min_uid type
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.session_min_uid is integer
+      - server_ssh_host_config.session_min_uid is not boolean
+      - server_ssh_host_config.session_min_uid >= 1
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].session_min_uid must be an integer >= 1
+      so root is never affected.
+  when: server_ssh_host_config.session_min_uid is defined
+
+- name: Validate optional permit_root_login value
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.permit_root_login is string
+      - server_ssh_host_config.permit_root_login in ['yes', 'prohibit-password', 'forced-commands-only', 'no']
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].permit_root_login must be one of
+      quoted 'yes', prohibit-password, forced-commands-only, or quoted 'no'
+      (YAML parses unquoted yes/no as booleans).
+  when: server_ssh_host_config.permit_root_login is defined
+
+- name: Validate allow_groups and allow_users are not both set
+  ansible.builtin.assert:
+    that:
+      - not (server_ssh_host_config.allow_groups is defined and server_ssh_host_config.allow_users is defined)
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}] cannot define both allow_groups and
+      allow_users: sshd combines AllowGroups and AllowUsers with AND.
+
+- name: Validate optional allow_groups list
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.allow_groups is sequence
+      - server_ssh_host_config.allow_groups is not string
+      - server_ssh_host_config.allow_groups | length > 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].allow_groups must be a non-empty list.
+  when: server_ssh_host_config.allow_groups is defined
+
+- name: Validate optional allow_users list
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.allow_users is sequence
+      - server_ssh_host_config.allow_users is not string
+      - server_ssh_host_config.allow_users | length > 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].allow_users must be a non-empty list.
+  when: server_ssh_host_config.allow_users is defined
+
+- name: Validate optional bastion configuration shape
+  ansible.builtin.assert:
+    that:
+      - server_ssh_host_config.bastion is mapping
+      - (server_ssh_host_config.bastion.keys() | list | difference(_allowed_bastion_keys)) | length == 0
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].bastion must be a mapping using only
+      keys from {{ _allowed_bastion_keys | join(', ') }}.
+  vars:
+    _allowed_bastion_keys:
+      - enabled
+      - exempt_groups
+      - allow_inventory_file
+      - allow_inventory_groups
+      - allow_hosts
+      - domain
+      - channel_timeout
+      - unused_connection_timeout
+      - client_alive_interval
+      - client_alive_count_max
+      - public_name
+      - notice_host_patterns
+      - notice_transfer_host
+      - docs_url
+      - support_email
+  when: server_ssh_host_config.bastion is defined
+
+- name: Extract server SSH settings for this host
+  ansible.builtin.set_fact:
+    server_ssh_sftp_jails: "{{ server_ssh_host_config.sftp_jails | default([]) }}"
+    server_ssh_allow_groups: "{{ server_ssh_host_config.allow_groups | default([]) }}"
+    server_ssh_allow_users: "{{ server_ssh_host_config.allow_users | default([]) }}"
+    server_ssh_permit_root_login: "{{ server_ssh_host_config.permit_root_login | default('') }}"
+    server_ssh_bastion: "{{ server_ssh_host_config.bastion | default({}) }}"
+    server_ssh_bastion_enabled: "{{ (server_ssh_host_config.bastion | default({})).enabled | default(false) | bool }}"
+    server_ssh_block_vscode: "{{ server_ssh_host_config.block_vscode | default(false) | bool }}"
+    server_ssh_block_user_managers: "{{ server_ssh_host_config.block_user_managers | default(false) | bool }}"
+    server_ssh_session_min_uid: "{{ server_ssh_host_config.session_min_uid | default(server_ssh_default_session_min_uid) | int }}"
+
+- name: Determine whether this host manages sshd_config.d drop-ins
+  ansible.builtin.set_fact:
+    server_ssh_has_access_policy: >-
+      {{ (server_ssh_allow_groups | length > 0)
+         or (server_ssh_allow_users | length > 0)
+         or (server_ssh_permit_root_login | length > 0) }}
+    server_ssh_needs_sshd_dropin: >-
+      {{ (server_ssh_sftp_jails | length > 0)
+         or (server_ssh_allow_groups | length > 0)
+         or (server_ssh_allow_users | length > 0)
+         or (server_ssh_permit_root_login | length > 0)
+         or (server_ssh_bastion_enabled | bool) }}
+
+# --- SFTP jail assertions & getent checks ---------------------------------
+- name: Validate sftp_jails list
+  ansible.builtin.assert:
+    that:
+      - server_ssh_sftp_jails is sequence
+      - server_ssh_sftp_jails is not string
+    fail_msg: >-
+      server_ssh[{{ inventory_hostname }}].sftp_jails must be a list.
+
+- name: Validate each sftp_jails entry
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - (item.keys() | list | difference(_allowed_jail_keys)) | length == 0
+      - item.match_type is defined and item.match_type in ['User', 'Group']
+      - item.match is defined and item.match is string and (item.match | length > 0)
+      - item.chroot is defined and item.chroot is string and item.chroot.startswith('/')
+      - item.password_auth is defined and item.password_auth is boolean
+    fail_msg: >-
+      Invalid sftp_jails entry on {{ inventory_hostname }}: {{ item }}.
+      Each entry requires match_type (User or Group), match, chroot (absolute
+      path), and password_auth (boolean), with optional comment.
+  vars:
+    _allowed_jail_keys:
+      - match_type
+      - match
+      - chroot
+      - password_auth
+      - comment
+  loop: "{{ server_ssh_sftp_jails }}"
+
+- name: Confirm accounts and groups named in sftp_jails exist
+  ansible.builtin.command:
+    argv:
+      - getent
+      - "{{ 'passwd' if item.match_type == 'User' else 'group' }}"
+      - "{{ item.match }}"
+  loop: "{{ server_ssh_sftp_jails }}"
+  changed_when: false
+  check_mode: false
+  when: server_ssh_sftp_jails | length > 0
+
+# --- Access policy lockout safety -----------------------------------------
+- name: Confirm allowed SSH groups exist
+  ansible.builtin.command:
+    argv:
+      - getent
+      - group
+      - "{{ item }}"
+  loop: "{{ server_ssh_allow_groups }}"
+  changed_when: false
+  check_mode: false
+  when: server_ssh_allow_groups | length > 0
+
+- name: Look up the Ansible SSH user's groups
+  ansible.builtin.command:
+    argv:
+      - id
+      - -nG
+      - "{{ ansible_ssh_user }}"
+  register: server_ssh_user_groups
+  changed_when: false
+  check_mode: false
+  when: (server_ssh_allow_groups | length > 0) or (server_ssh_bastion_enabled | bool)
+
+- name: Refuse to apply policy if the Ansible SSH user would be locked out (group-based)
+  ansible.builtin.assert:
+    that:
+      - server_ssh_user_groups.stdout.split() | intersect(server_ssh_allow_groups) | length > 0
+    fail_msg: >-
+      Refusing to apply SSH access policy on {{ inventory_hostname }}:
+      {{ ansible_ssh_user }} is not a member of any allowed group
+      ({{ server_ssh_allow_groups | join(', ') }}).
+  when: server_ssh_allow_groups | length > 0
+
+- name: Confirm allowed SSH users exist
+  ansible.builtin.command:
+    argv:
+      - getent
+      - passwd
+      - "{{ item }}"
+  loop: "{{ server_ssh_allow_users }}"
+  changed_when: false
+  check_mode: false
+  when: server_ssh_allow_users | length > 0
+
+- name: Refuse to apply policy if the Ansible SSH user would be locked out (user-based)
+  ansible.builtin.assert:
+    that:
+      - ansible_ssh_user in server_ssh_allow_users
+    fail_msg: >-
+      Refusing to apply SSH access policy on {{ inventory_hostname }}:
+      {{ ansible_ssh_user }} is not in allow_users
+      ({{ server_ssh_allow_users | join(', ') }}).
+  when: server_ssh_allow_users | length > 0
+
+# --- Bastion resolution, assertions & lockout safety ----------------------
+- name: Resolve bastion settings
+  ansible.builtin.set_fact:
+    server_ssh_bastion_exempt_groups: "{{ server_ssh_bastion.exempt_groups | default([]) }}"
+    server_ssh_bastion_inventory_file: "{{ server_ssh_bastion.allow_inventory_file | default('') }}"
+    server_ssh_bastion_inventory_groups: "{{ server_ssh_bastion.allow_inventory_groups | default([]) }}"
+    server_ssh_bastion_allow_hosts: "{{ server_ssh_bastion.allow_hosts | default([]) }}"
+    server_ssh_bastion_domain: "{{ server_ssh_bastion.domain | default(server_ssh_bastion_default_domain) }}"
+    server_ssh_bastion_channel_timeout: "{{ server_ssh_bastion.channel_timeout | default(server_ssh_bastion_default_channel_timeout) }}"
+    server_ssh_bastion_unused_connection_timeout: "{{ server_ssh_bastion.unused_connection_timeout | default(server_ssh_bastion_default_unused_connection_timeout) }}"
+    server_ssh_bastion_client_alive_interval: "{{ server_ssh_bastion.client_alive_interval | default(server_ssh_bastion_default_client_alive_interval) | int }}"
+    server_ssh_bastion_client_alive_count_max: "{{ server_ssh_bastion.client_alive_count_max | default(server_ssh_bastion_default_client_alive_count_max) | int }}"
+    server_ssh_bastion_public_name: "{{ server_ssh_bastion.public_name | default(inventory_hostname) }}"
+    server_ssh_bastion_notice_host_patterns: "{{ server_ssh_bastion.notice_host_patterns | default('') }}"
+    server_ssh_bastion_notice_transfer_host: "{{ server_ssh_bastion.notice_transfer_host | default((server_ssh_bastion.allow_hosts | default([])) | first | default('')) }}"
+    server_ssh_bastion_docs_url: "{{ server_ssh_bastion.docs_url | default(server_ssh_bastion_default_docs_url) }}"
+    server_ssh_bastion_support_email: "{{ server_ssh_bastion.support_email | default(server_ssh_bastion_default_support_email) }}"
+  when: server_ssh_bastion_enabled | bool
+
+- name: Validate bastion exempt groups and timeout settings
+  ansible.builtin.assert:
+    that:
+      - server_ssh_bastion_exempt_groups is sequence
+      - server_ssh_bastion_exempt_groups is not string
+      - server_ssh_bastion_exempt_groups | length > 0
+      - server_ssh_bastion_inventory_groups is sequence
+      - server_ssh_bastion_inventory_groups is not string
+      - server_ssh_bastion_allow_hosts is sequence
+      - server_ssh_bastion_allow_hosts is not string
+      - server_ssh_bastion_domain is string
+      - (server_ssh_bastion_domain | length == 0) or (server_ssh_bastion_domain is match('^[A-Za-z0-9][A-Za-z0-9.-]*$'))
+      - server_ssh_bastion_channel_timeout is string and (server_ssh_bastion_channel_timeout | length > 0)
+      - server_ssh_bastion_unused_connection_timeout is string and (server_ssh_bastion_unused_connection_timeout | length > 0)
+      - server_ssh_bastion_client_alive_interval | int >= 0
+      - server_ssh_bastion_client_alive_count_max | int >= 0
+      - server_ssh_bastion_public_name is string and (server_ssh_bastion_public_name | length > 0)
+      - server_ssh_bastion_notice_host_patterns is string
+      - server_ssh_bastion_notice_transfer_host is string
+    fail_msg: >-
+      Invalid bastion configuration on {{ inventory_hostname }}. Check
+      exempt_groups, target lists, domain, notice options, and timeout settings
+      in group_vars/all/server_ssh.yml.
+  when: server_ssh_bastion_enabled | bool
+
+- name: Expand bastion target hosts from external inventory
+  ansible.builtin.set_fact:
+    server_ssh_bastion_inventory_hosts: >-
+      {{ query('inventory_group_hosts', server_ssh_bastion_inventory_groups,
+               inventory=(playbook_dir ~ '/' ~ server_ssh_bastion_inventory_file))
+         if (server_ssh_bastion_inventory_file | length > 0 and server_ssh_bastion_inventory_groups | length > 0)
+         else [] }}
+  when: server_ssh_bastion_enabled | bool
+
+- name: Combine and deduplicate bastion target hostnames
+  ansible.builtin.set_fact:
+    server_ssh_bastion_targets: >-
+      {{ ((server_ssh_bastion_inventory_hosts | default([])) + server_ssh_bastion_allow_hosts)
+         | unique | sort }}
+  when: server_ssh_bastion_enabled | bool
+
+- name: Validate bastion target hostnames
+  ansible.builtin.assert:
+    that:
+      - server_ssh_bastion_targets | length > 0
+      - server_ssh_bastion_targets | reject('match', '^[A-Za-z0-9][A-Za-z0-9.-]*$') | list | length == 0
+    fail_msg: >-
+      Bastion on {{ inventory_hostname }} must resolve at least one valid
+      target hostname (no whitespace or special characters).
+  when: server_ssh_bastion_enabled | bool
+
+- name: Confirm bastion exempt groups exist
+  ansible.builtin.command:
+    argv:
+      - getent
+      - group
+      - "{{ item }}"
+  loop: "{{ server_ssh_bastion_exempt_groups }}"
+  changed_when: false
+  check_mode: false
+  when: server_ssh_bastion_enabled | bool
+
+- name: Refuse to apply bastion policy if the Ansible SSH user would lose shell access
+  ansible.builtin.assert:
+    that:
+      - server_ssh_user_groups.stdout.split() | intersect(server_ssh_bastion_exempt_groups) | length > 0
+    fail_msg: >-
+      Refusing to apply bastion policy on {{ inventory_hostname }}:
+      {{ ansible_ssh_user }} is not a member of any exempt group
+      ({{ server_ssh_bastion_exempt_groups | join(', ') }}).
+  when: server_ssh_bastion_enabled | bool

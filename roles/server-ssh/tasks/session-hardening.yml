@@ -1,0 +1,72 @@
+---
+# SSH session hardening:
+#   - block_vscode:        bind-mount an empty read-only directory over
+#                          ~/.vscode-server via /etc/pam.d/sshd
+#   - block_user_managers: skip systemd user@<uid>.service for normal users
+
+# --- VS Code Server PAM block ---------------------------------------------
+- name: Ensure empty read-only bind-mount source for VS Code block exists
+  ansible.builtin.file:
+    path: "{{ server_ssh_empty_vscode_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0555'
+  when: server_ssh_block_vscode | bool
+
+- name: Install VS Code Server PAM hook script
+  ansible.builtin.template:
+    src: pam_block_vscode.sh.j2
+    dest: "{{ server_ssh_pam_vscode_script }}"
+    owner: root
+    group: root
+    mode: '0755'
+  when: server_ssh_block_vscode | bool
+
+- name: Enable VS Code Server PAM hook in sshd
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    regexp: '^\s*session\s+optional\s+pam_exec\.so\s+.*pam_block_vscode\.sh'
+    line: "session    optional     pam_exec.so quiet {{ server_ssh_pam_vscode_script }}"
+    state: present
+  when: server_ssh_block_vscode | bool
+
+- name: Remove VS Code Server PAM hook from sshd when disabled
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    regexp: '^\s*session\s+optional\s+pam_exec\.so\s+.*pam_block_vscode\.sh'
+    state: absent
+  when: not (server_ssh_block_vscode | bool)
+
+- name: Remove VS Code Server PAM hook script when disabled
+  ansible.builtin.file:
+    path: "{{ server_ssh_pam_vscode_script }}"
+    state: absent
+  when: not (server_ssh_block_vscode | bool)
+
+# --- systemd user@.service block ------------------------------------------
+- name: Ensure user@.service.d directory exists
+  ansible.builtin.file:
+    path: "{{ server_ssh_user_manager_dropin_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: server_ssh_block_user_managers | bool
+
+- name: Install user@.service drop-in to skip user managers for normal users
+  ansible.builtin.template:
+    src: 90-block-user-managers.conf.j2
+    dest: "{{ server_ssh_user_manager_dropin_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: server_ssh_block_user_managers | bool
+  notify: server-ssh reload systemd daemon
+
+- name: Remove user@.service drop-in when disabled
+  ansible.builtin.file:
+    path: "{{ server_ssh_user_manager_dropin_file }}"
+    state: absent
+  when: not (server_ssh_block_user_managers | bool)
+  notify: server-ssh reload systemd daemon

@@ -1,5 +1,6 @@
 ---
-# Mail and log reports for the hosts in inventory-servers:
+# Mail, log reports, and SSH server configuration for the hosts in
+# inventory-servers:
 #
 #     ansible-playbook -i inventory-servers servers.yml -K
 #     bin/ansible-playbook-2.16 -i inventory-servers servers.yml -K --limit old_python
@@ -11,11 +12,14 @@
 # These hosts get nothing else from this repository. Do not add the common
 # role here: it configures a host as a client of NIS and NFS, and cicus03 is
 # the server for the two.
-- name: Mail and log reports on the servers
+- name: Mail, log reports, and SSH configuration on the servers
   # cicss04 did not answer on SSH when this play was written, so nobody
   # examined its mail setup. Examine it before you remove the exclusion.
   hosts: storageservers:userservers:appservers:!cicss04
   become: true
+  # Run notified sshd/systemd handlers even if a later task fails so an updated
+  # sshd_config.d drop-in is never left unloaded on disk until a future restart.
+  force_handlers: true
   gather_facts: false
   pre_tasks:
     # "always", or a run with --tags does not do this check, and then the fact
@@ -44,6 +48,7 @@
     - {role: mail, tags: mail}
     # After mail: logcheck needs an MTA, and apt installs exim4 if there is none.
     - {role: logcheck, tags: logcheck}
+    - {role: server-ssh, tags: ssh}
 
   tasks:
     # The same daily logwatch report, at 05:00, as the workstations get.

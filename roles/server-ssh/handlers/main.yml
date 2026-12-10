@@ -1,0 +1,29 @@
+---
+# Validate the full merged sshd configuration (sshd_config + all drop-ins) and
+# confirm the Ansible SSH user keeps full shell and forwarding access before
+# reloading ssh. Note: sshd -T does not evaluate AllowGroups; the upfront
+# id -nG assertion in tasks/validate.yml enforces group-based lockout safety.
+- name: server-ssh validate sshd configuration
+  ansible.builtin.shell: |
+    set -eu
+    /usr/sbin/sshd -t
+    out=$(/usr/sbin/sshd -T -C user={{ ansible_ssh_user }},host=localhost,addr=127.0.0.1)
+    for expected in "forcecommand none" "permittty yes" "permitopen any" "allowtcpforwarding yes"; do
+      if ! echo "$out" | grep -qx "$expected"; then
+        echo "ERROR: merged sshd config failed lockout check for {{ ansible_ssh_user }} (missing '$expected')." >&2
+        echo "sshd was NOT reloaded, but the updated drop-in is on disk -- fix or remove it before the next sshd restart." >&2
+        exit 1
+      fi
+    done
+  changed_when: false
+  listen: server-ssh validate and reload ssh
+
+- name: server-ssh reload ssh
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  listen: server-ssh validate and reload ssh
+
+- name: server-ssh reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true

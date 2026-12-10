@@ -1,0 +1,43 @@
+# {{ ansible_managed }}
+# Jump-only SSH bastion policy for {{ inventory_hostname }}, managed by the server-ssh role.
+#
+# Automated SFTP accounts live in 00-custom_groups_and_users.conf and match
+# before this file. Every directive set in Match All is explicitly reset in the
+# admin Match block so admins never inherit Match All restrictions.
+{% set permit_open_tokens = [] -%}
+{% for host in server_ssh_bastion_targets -%}
+{% set _ = permit_open_tokens.append(host ~ ':22') -%}
+{% if server_ssh_bastion_domain | length > 0 and '.' not in host -%}
+{% set _ = permit_open_tokens.append(host ~ '.' ~ server_ssh_bastion_domain ~ ':22') -%}
+{% endif -%}
+{% endfor -%}
+
+Match Group {{ server_ssh_bastion_exempt_groups | join(',') }}
+ForceCommand none
+AllowTcpForwarding yes
+AllowStreamLocalForwarding yes
+GatewayPorts no
+PermitTunnel no
+AllowAgentForwarding yes
+X11Forwarding yes
+PermitTTY yes
+PermitOpen any
+ChannelTimeout global=0
+UnusedConnectionTimeout none
+ClientAliveInterval {{ server_ssh_bastion_client_alive_interval }}
+ClientAliveCountMax {{ server_ssh_bastion_client_alive_count_max }}
+
+Match All
+ForceCommand {{ server_ssh_bastion_notice_script }}
+AllowTcpForwarding local
+AllowStreamLocalForwarding no
+GatewayPorts no
+PermitTunnel no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTTY no
+ChannelTimeout {{ server_ssh_bastion_channel_timeout }}
+UnusedConnectionTimeout {{ server_ssh_bastion_unused_connection_timeout }}
+ClientAliveInterval {{ server_ssh_bastion_client_alive_interval }}
+ClientAliveCountMax {{ server_ssh_bastion_client_alive_count_max }}
+PermitOpen {{ permit_open_tokens | join(' ') }}
